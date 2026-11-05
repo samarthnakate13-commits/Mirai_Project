@@ -55,11 +55,10 @@ export const CashierSidebar = ({ activeNav, setActiveNav }) => {
               <button
                 key={item.id}
                 onClick={() => setActiveNav(item.id)}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-full text-xs font-bold transition-all duration-200 ${
-                  isActive
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-full text-xs font-bold transition-all duration-200 ${isActive
                     ? 'btn-gradient shadow-lg text-white'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
-                }`}
+                  }`}
               >
                 <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
                 <span className="truncate">{item.label}</span>
