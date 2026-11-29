@@ -238,6 +238,22 @@ def create_transaction(transaction: TransactionCreate, db: Session = Depends(get
     for row in created_rows:
         db.refresh(row)
 
+    # 7. Collect low-stock warnings for items whose stock after deduction <= reorder_level
+    low_stock_warnings = []
+    for prod in products.values():
+        stock_after = prod.current_stock if prod.current_stock is not None else 0
+        reorder = prod.reorder_level if prod.reorder_level is not None else 10
+        if stock_after <= reorder:
+            low_stock_warnings.append({
+                "product_id": prod.product_id,
+                "product_name": prod.product_name,
+                "current_stock": stock_after,
+                "reorder_level": reorder,
+            })
+
+    for row in created_rows:
+        row.low_stock_warnings = low_stock_warnings
+
     return created_rows
 
 

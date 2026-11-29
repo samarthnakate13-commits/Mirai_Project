@@ -184,7 +184,19 @@ class TransactionCreate(BaseModel):
 class OrderStatusUpdate(BaseModel):
     order_status: str  # "processing" | "shipped" | "delivered"
 
+class LowStockItem(BaseModel):
+    product_id: str
+    product_name: str
+    current_stock: int
+    reorder_level: int
+
+class LowStockResponse(BaseModel):
+    count: int
+    items: List[LowStockItem]
+
 class TransactionResponse(TransactionBase):
+    low_stock_warnings: List[LowStockItem] = Field(default_factory=list)
+
     class Config:
         orm_mode = True
 

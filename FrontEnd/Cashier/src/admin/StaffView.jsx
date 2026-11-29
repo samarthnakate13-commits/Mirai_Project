@@ -24,6 +24,7 @@ import {
 } from 'recharts';
 import { apiCall } from '../config/api';
 import { useAuth } from '../context/AuthContext';
+import { AlertBell } from './AlertBell';
 
 const MONTH_NAMES = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -69,7 +70,7 @@ const AnimatedCounter = ({ value, prefix = '₹', decimals = 0 }) => {
   );
 };
 
-export const StaffView = () => {
+export const StaffView = ({ onNavigateStockLevels }) => {
   const { user } = useAuth();
   const businessName = user?.business_name || 'Mirai Enterprise';
 
@@ -254,16 +255,19 @@ export const StaffView = () => {
           </p>
         </div>
 
-        <motion.button
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.98 }}
-          onClick={fetchStaffData}
-          disabled={loading}
-          className="self-start sm:self-auto inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[#111111] bg-white text-[#111111] font-semibold text-xs hover:bg-[#111111] hover:text-[#F3EEE3] transition-all duration-200 cursor-pointer shadow-sm font-ui"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 text-[#D9541E] ${loading ? 'animate-spin' : ''}`} />
-          <span>Refresh Costs</span>
-        </motion.button>
+        <div className="flex items-center gap-3 self-start sm:self-auto">
+          <motion.button
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={fetchStaffData}
+            disabled={loading}
+            className="h-[38px] inline-flex items-center gap-2 px-5 rounded-full border border-[#111111] bg-white text-[#111111] font-semibold text-xs hover:bg-[#111111] hover:text-[#F3EEE3] transition-all duration-200 cursor-pointer shadow-sm font-ui"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-[#D9541E] ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh Costs</span>
+          </motion.button>
+          <AlertBell onNavigateStockLevels={onNavigateStockLevels} />
+        </div>
       </div>
 
       {error && (

@@ -170,6 +170,7 @@ export const BillingView = ({ onToast }) => {
             selling_price: prod.selling_price || 0,
             quantity: 1,
             max_stock: prod.current_stock || 0,
+            reorder_level: prod.reorder_level ?? 10,
           },
         ];
       }
@@ -259,6 +260,14 @@ export const BillingView = ({ onToast }) => {
       });
 
       const orderId = createdRows?.[0]?.order_id;
+      const warnings = Array.isArray(createdRows)
+        ? createdRows[0]?.low_stock_warnings || []
+        : createdRows?.low_stock_warnings || [];
+
+      if (warnings.length > 0) {
+        const names = warnings.map((w) => w.product_name).join(', ');
+        onToast(`Low stock after this sale: ${names}`, 'warning');
+      }
 
       if (orderStatus !== 'Processing' && orderId) {
         try {
@@ -544,9 +553,16 @@ export const BillingView = ({ onToast }) => {
                           className="py-4 flex items-center justify-between gap-4 font-ui"
                         >
                           <div className="flex-1 min-w-0">
-                            <h4 className="text-[15px] font-semibold text-[#111111] truncate">
-                              {item.product_name}
-                            </h4>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h4 className="text-[15px] font-semibold text-[#111111] truncate">
+                                {item.product_name}
+                              </h4>
+                              {item.max_stock <= (item.reorder_level ?? 10) && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[rgba(217,84,30,0.12)] border border-[rgba(217,84,30,0.25)] text-[#D9541E] text-[11px] font-bold whitespace-nowrap">
+                                  Only {item.max_stock} left
+                                </span>
+                              )}
+                            </div>
                             <div className="flex items-center gap-2 mt-0.5 text-[12.5px] text-[#6B665C]">
                               <span className="tabular-nums">₹{Number(item.selling_price).toFixed(2)} each</span>
                               <span>•</span>

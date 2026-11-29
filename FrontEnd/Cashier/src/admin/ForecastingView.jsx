@@ -20,6 +20,7 @@ import { useForecastingChat } from '../context/ForecastingChatContext';
 import { useSpeechInput } from '../hooks/useSpeechInput';
 import { apiCall, API_BASE_URL } from '../config/api';
 import miraiCrest from '../assets/logo-crest.png';
+import { AlertBell } from './AlertBell';
 
 const THINKING_STEPS = [
   'Reading your sales data…',
@@ -28,7 +29,7 @@ const THINKING_STEPS = [
   'Preparing your answer…',
 ];
 
-export const ForecastingView = () => {
+export const ForecastingView = ({ onNavigateStockLevels }) => {
   const { user } = useAuth();
   const { messages, setMessages, loading, setLoading, query, setQuery, clearChat } =
     useForecastingChat();
@@ -372,7 +373,7 @@ export const ForecastingView = () => {
           backgroundColor: 'var(--topbar-bg)',
           borderColor: 'var(--border)',
         }}
-        className="shrink-0 w-full px-5 sm:px-7 py-4 border-b flex items-center justify-between relative z-20 font-ui"
+        className="shrink-0 w-full px-5 sm:px-7 py-4 border-b flex flex-wrap items-center justify-between gap-3 relative z-20 font-ui"
       >
         {/* Left: Mirai AI Badge */}
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[rgba(217,84,30,0.1)] border border-[rgba(217,84,30,0.25)] text-xs font-semibold text-[#D9541E]">
@@ -380,8 +381,8 @@ export const ForecastingView = () => {
           <span className="tracking-wide">AI - Business Insight Demand Forecast</span>
         </div>
 
-        {/* Right: Actions (New Chat & Theme Toggle) */}
-        <div className="flex items-center gap-2">
+        {/* Right: Actions (New Chat, Theme Toggle, Low-Stock Bell) */}
+        <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={handleResetChat}
@@ -390,7 +391,7 @@ export const ForecastingView = () => {
               borderColor: 'var(--toggle-border)',
               color: 'var(--toggle-text)',
             }}
-            className="px-3.5 py-1.5 rounded-full border flex items-center gap-1.5 text-xs font-semibold cursor-pointer shadow-xs hover:border-[#111111] transition-all"
+            className="h-[38px] px-3.5 rounded-full border flex items-center gap-1.5 text-xs font-semibold cursor-pointer shadow-xs hover:border-[#111111] transition-all"
             title="Start New Chat (Clear History)"
           >
             <RotateCcw className="w-3.5 h-3.5 text-[#D9541E]" />
@@ -405,7 +406,7 @@ export const ForecastingView = () => {
               borderColor: 'var(--toggle-border)',
               color: 'var(--toggle-text)',
             }}
-            className="px-3.5 py-1.5 rounded-full border flex items-center gap-1.5 text-xs font-semibold cursor-pointer shadow-xs hover:border-[#111111] transition-all"
+            className="h-[38px] px-3.5 rounded-full border flex items-center gap-1.5 text-xs font-semibold cursor-pointer shadow-xs hover:border-[#111111] transition-all"
             title={theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
           >
             {theme === 'dark' ? (
@@ -420,6 +421,8 @@ export const ForecastingView = () => {
               </>
             )}
           </button>
+
+          <AlertBell onNavigateStockLevels={onNavigateStockLevels} />
         </div>
       </div>
 

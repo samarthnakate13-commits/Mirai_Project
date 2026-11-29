@@ -9,22 +9,54 @@ import { StaffView } from './StaffView';
 import { ForecastingChatProvider } from '../context/ForecastingChatContext';
 
 export const AdminView = ({ onToast }) => {
-  const [activeNav, setActiveNav] = useState('dashboard'); // 'dashboard' | 'forecasting' | 'order-history' | 'staff'
+  const [activeNav, setActiveNav] = useState('dashboard'); // 'dashboard' | 'forecasting' | 'order-history' | 'stock-levels' | 'staff'
+
+  const navigateToStockLevels = () => setActiveNav('stock-levels');
 
   const renderView = () => {
     switch (activeNav) {
       case 'dashboard':
-        return <DashboardView onToast={onToast} />;
+        return (
+          <DashboardView
+            onToast={onToast}
+            onNavigateStockLevels={navigateToStockLevels}
+          />
+        );
       case 'forecasting':
-        return <ForecastingView onToast={onToast} />;
+        return (
+          <ForecastingView
+            onToast={onToast}
+            onNavigateStockLevels={navigateToStockLevels}
+          />
+        );
       case 'order-history':
-        return <AdminOrderHistoryView onToast={onToast} />;
+        return (
+          <AdminOrderHistoryView
+            onToast={onToast}
+            onNavigateStockLevels={navigateToStockLevels}
+          />
+        );
       case 'stock-levels':
-        return <StockLevelsView onToast={onToast} />;
+        return (
+          <StockLevelsView
+            onToast={onToast}
+            onNavigateStockLevels={navigateToStockLevels}
+          />
+        );
       case 'staff':
-        return <StaffView onToast={onToast} />;
+        return (
+          <StaffView
+            onToast={onToast}
+            onNavigateStockLevels={navigateToStockLevels}
+          />
+        );
       default:
-        return <DashboardView onToast={onToast} />;
+        return (
+          <DashboardView
+            onToast={onToast}
+            onNavigateStockLevels={navigateToStockLevels}
+          />
+        );
     }
   };
 
