@@ -4,6 +4,7 @@ import { AdminSidebar } from './AdminSidebar';
 import { DashboardView } from './DashboardView';
 import { ForecastingView } from './ForecastingView';
 import { AdminOrderHistoryView } from './AdminOrderHistoryView';
+import { StockLevelsView } from './StockLevelsView';
 import { StaffView } from './StaffView';
 import { ForecastingChatProvider } from '../context/ForecastingChatContext';
 
@@ -18,6 +19,8 @@ export const AdminView = ({ onToast }) => {
         return <ForecastingView onToast={onToast} />;
       case 'order-history':
         return <AdminOrderHistoryView onToast={onToast} />;
+      case 'stock-levels':
+        return <StockLevelsView onToast={onToast} />;
       case 'staff':
         return <StaffView onToast={onToast} />;
       default:

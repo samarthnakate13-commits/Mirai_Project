@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional, List
 from datetime import datetime
 from sqlalchemy import Column, Integer, String, Float, TIMESTAMP
@@ -29,6 +29,7 @@ class ProductModel(Base):
     purchase_price = Column(Float)
     seller_id = Column(String)
     warehouse_location = Column(String)
+    reorder_level = Column(Integer, nullable=False, default=10)
 
 class TransactionModel(Base):
     __tablename__ = "transactions"
@@ -109,6 +110,7 @@ class ProductBase(BaseModel):
     purchase_price: Optional[float] = None
     seller_id: Optional[str] = None
     warehouse_location: Optional[str] = None
+    reorder_level: int = Field(default=10, ge=0)
 
 class ProductCreate(ProductBase):
     pass
@@ -121,6 +123,7 @@ class ProductUpdate(BaseModel):
     purchase_price: Optional[float] = None
     seller_id: Optional[str] = None
     warehouse_location: Optional[str] = None
+    reorder_level: Optional[int] = Field(default=None, ge=0)
 
 class ProductResponse(ProductBase):
     class Config:

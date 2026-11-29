@@ -5,6 +5,7 @@ import {
   Sparkles,
   History,
   Users,
+  Package,
   LogOut,
   ShieldCheck,
 } from 'lucide-react';
@@ -32,6 +33,11 @@ export const AdminSidebar = ({ activeNav, setActiveNav }) => {
       id: 'order-history',
       label: 'Order History',
       icon: History,
+    },
+    {
+      id: 'stock-levels',
+      label: 'Stock Levels',
+      icon: Package,
     },
     {
       id: 'staff',

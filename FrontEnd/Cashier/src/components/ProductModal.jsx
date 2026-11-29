@@ -22,6 +22,7 @@ export const ProductModal = ({ isOpen, onClose, productToEdit, onProductSaved })
   const [purchasePrice, setPurchasePrice] = useState('');
   const [sellerId, setSellerId] = useState('');
   const [warehouseLocation, setWarehouseLocation] = useState('Warehouse A');
+  const [reorderLevel, setReorderLevel] = useState('10');
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -39,6 +40,7 @@ export const ProductModal = ({ isOpen, onClose, productToEdit, onProductSaved })
       const loc = productToEdit.warehouse_location || '';
       const isValidWarehouse = WAREHOUSE_OPTIONS.some((opt) => opt.value === loc);
       setWarehouseLocation(isValidWarehouse ? loc : '');
+      setReorderLevel((productToEdit.reorder_level ?? 10).toString());
     } else {
       // Auto generate a new ID like PROD104
       setProductId('PROD' + Math.floor(100 + Math.random() * 900));
@@ -49,6 +51,7 @@ export const ProductModal = ({ isOpen, onClose, productToEdit, onProductSaved })
       setPurchasePrice('');
       setSellerId('SEL001');
       setWarehouseLocation('Warehouse A');
+      setReorderLevel('10');
     }
     setError('');
   }, [productToEdit, isOpen]);
@@ -69,6 +72,12 @@ export const ProductModal = ({ isOpen, onClose, productToEdit, onProductSaved })
       return;
     }
 
+    const parsedReorder = parseInt(reorderLevel, 10);
+    if (Number.isNaN(parsedReorder) || parsedReorder < 0) {
+      setError('Reorder Level must be a non-negative integer.');
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -82,6 +91,7 @@ export const ProductModal = ({ isOpen, onClose, productToEdit, onProductSaved })
         if (purchasePrice && parseFloat(purchasePrice) !== productToEdit.purchase_price) patchPayload.purchase_price = parseFloat(purchasePrice);
         if (sellerId !== productToEdit.seller_id) patchPayload.seller_id = sellerId.trim();
         if (warehouseLocation !== productToEdit.warehouse_location) patchPayload.warehouse_location = warehouseLocation;
+        if (parsedReorder !== (productToEdit.reorder_level ?? 10)) patchPayload.reorder_level = parsedReorder;
 
         await apiCall(`/products/${productToEdit.product_id}`, {
           method: 'PATCH',
@@ -99,6 +109,7 @@ export const ProductModal = ({ isOpen, onClose, productToEdit, onProductSaved })
           purchase_price: purchasePrice ? parseFloat(purchasePrice) : null,
           seller_id: sellerId.trim() || null,
           warehouse_location: warehouseLocation,
+          reorder_level: parsedReorder,
         };
 
         await apiCall('/products/', {
@@ -272,18 +283,36 @@ export const ProductModal = ({ isOpen, onClose, productToEdit, onProductSaved })
               </div>
             </div>
 
-            {/* Seller ID */}
-            <div>
-              <label className="block text-[12px] font-bold text-[#6B665C] uppercase tracking-[0.08em] mb-1.5">
-                SELLER / SUPPLIER ID
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. SEL001"
-                value={sellerId}
-                onChange={(e) => setSellerId(e.target.value)}
-                className="w-full h-[52px] px-4 bg-[#FAF7F0] border border-[#E3DCCB] rounded-[14px] text-[15px] text-[#111111] focus:outline-none focus:border-[#D9541E] focus:ring-[3px] focus:ring-[rgba(217,84,30,0.20)] transition-all font-ui"
-              />
+            <div className="grid grid-cols-2 gap-4">
+              {/* Reorder Level */}
+              <div>
+                <label className="block text-[12px] font-bold text-[#6B665C] uppercase tracking-[0.08em] mb-1.5">
+                  REORDER LEVEL
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  placeholder="10"
+                  value={reorderLevel}
+                  onChange={(e) => setReorderLevel(e.target.value)}
+                  className="w-full h-[52px] px-4 bg-[#FAF7F0] border border-[#E3DCCB] rounded-[14px] text-[15px] text-[#111111] focus:outline-none focus:border-[#D9541E] focus:ring-[3px] focus:ring-[rgba(217,84,30,0.20)] transition-all font-ui tabular-nums"
+                />
+              </div>
+
+              {/* Seller ID */}
+              <div>
+                <label className="block text-[12px] font-bold text-[#6B665C] uppercase tracking-[0.08em] mb-1.5">
+                  SELLER / SUPPLIER ID
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. SEL001"
+                  value={sellerId}
+                  onChange={(e) => setSellerId(e.target.value)}
+                  className="w-full h-[52px] px-4 bg-[#FAF7F0] border border-[#E3DCCB] rounded-[14px] text-[15px] text-[#111111] focus:outline-none focus:border-[#D9541E] focus:ring-[3px] focus:ring-[rgba(217,84,30,0.20)] transition-all font-ui"
+                />
+              </div>
             </div>
 
             {/* Modal Actions */}

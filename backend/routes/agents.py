@@ -305,6 +305,7 @@ def parse_query_period(query: str) -> Optional[dict]:
             "label": f"{cov['coverage_label']} (Last 3 Months)",
             "start_date": cov["min_date"],
             "end_date": cov["max_date"],
+        
             "is_3_months": True,
         }
 

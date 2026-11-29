@@ -260,6 +260,7 @@ export const InventoryView = ({ onToast }) => {
                   <th className="py-4 px-5">PRODUCT NAME</th>
                   <th className="py-4 px-5">CATEGORY</th>
                   <th className="py-4 px-5">STOCK</th>
+                  <th className="py-4 px-5">REORDER LEVEL</th>
                   <th className="py-4 px-5">SELLING PRICE</th>
                   <th className="py-4 px-5">LOCATION</th>
                   <th className="py-4 px-6 text-right">ACTIONS</th>
@@ -326,6 +327,11 @@ export const InventoryView = ({ onToast }) => {
                               {stock} units
                             </span>
                           )}
+                        </td>
+
+                        {/* Reorder Level */}
+                        <td className="py-4.5 px-5 font-semibold text-[#6B665C] tabular-nums">
+                          {prod.reorder_level ?? 10} units
                         </td>
 
                         {/* Selling Price */}
