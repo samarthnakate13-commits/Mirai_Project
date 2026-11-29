@@ -56,6 +56,23 @@ def update_finance_costs(order_year: int, order_month: int, payload: FinanceCost
     for field, value in update_data.items():
         setattr(record, field, value)
 
+    # Recalculate net_profit using formula: gross_profit - (salary + rent + marketing)
+    if record.gross_profit is not None:
+        salary_c = record.salary_cost or 0
+        rent_c = record.rent_cost or 0
+        marketing_c = record.marketing_cost or 0
+        record.net_profit = (record.gross_profit or 0) - (salary_c + rent_c + marketing_c)
+
     db.commit()
     db.refresh(record)
     return record
+
+
+@router.get("/forecast")
+def get_finance_forecast():
+    """Returns next week revenue and profit forecast derived from live weekly_finance data."""
+    try:
+        from routes.forecasting_helper import get_live_weekly_forecast
+        return get_live_weekly_forecast()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))

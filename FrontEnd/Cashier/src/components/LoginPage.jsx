@@ -1,28 +1,107 @@
-import React, { useState } from 'react';
-import { User, Lock, Sparkles, ArrowRight, ShieldCheck, Cpu, Zap, BarChart3, HelpCircle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import {
+  User,
+  Lock,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  Check,
+  Loader2,
+  X,
+  HelpCircle,
+  TrendingUp,
+  Boxes,
+  Receipt,
+  Users
+} from 'lucide-react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { apiCall } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import { RegisterForm } from './RegisterForm';
+import { FloatingParts } from './FloatingParts';
+
+// Dedicated stylesheet
+import './LoginPage.css';
+
+// Assets
+import miraiCrest from '../assets/logo-crest.png';
+import collageImg from '../assets/collage.png';
 
 export const LoginPage = ({ onSuccessToast }) => {
   const { loginUser } = useAuth();
   const [viewState, setViewState] = useState('login'); // 'login' | 'register'
-  
-  // Login Form States
+
+  // Login Form States (preserved function and variable names)
   const [selectedRole, setSelectedRole] = useState('CASHIER'); // 'CASHIER' | 'ADMIN'
-  const [userId, setUserId] = useState(''); // Display-only per spec
+  const [userId, setUserId] = useState(''); // Kept in state per spec
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [shakeKey, setShakeKey] = useState(0);
+  const [isSuccessExit, setIsSuccessExit] = useState(false);
 
-  // Handle Login Submit
+  // Active modal state for top nav links ('features' | 'how-it-works' | 'for-msmes' | 'about' | 'learn-more' | null)
+  const [activeModal, setActiveModal] = useState(null);
+
+  // Focus tracking for input styling
+  const [focusedField, setFocusedField] = useState(null);
+
+  // Mouse parallax state
+  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
+  const [isPageVisible, setIsPageVisible] = useState(true);
+  const prefersReducedMotion = useReducedMotion();
+
+  // Track tab visibility to pause floating loops
+  useEffect(() => {
+    const handleVisibility = () => {
+      setIsPageVisible(document.visibilityState !== 'hidden');
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, []);
+
+  // Subtle mouse movement parallax for desktop
+  const handleMouseMove = (e) => {
+    if (prefersReducedMotion || window.innerWidth < 1024) return;
+    const { clientWidth, clientHeight } = document.documentElement;
+    const x = (e.clientX / clientWidth - 0.5) * 2;
+    const y = (e.clientY / clientHeight - 0.5) * 2;
+    setMousePos({ x, y });
+  };
+
+  // Animated forecast count up starting at 2.35s when card pops in
+  const [countNumber, setCountNumber] = useState(0);
+  useEffect(() => {
+    if (prefersReducedMotion) {
+      setCountNumber(1.1);
+      return;
+    }
+    const timer = setTimeout(() => {
+      let current = 0;
+      const interval = setInterval(() => {
+        current += 0.1;
+        if (current >= 1.1) {
+          setCountNumber(1.1);
+          clearInterval(interval);
+        } else {
+          setCountNumber(Number(current.toFixed(1)));
+        }
+      }, 50);
+      return () => clearInterval(interval);
+    }, 2350);
+    return () => clearTimeout(timer);
+  }, [prefersReducedMotion]);
+
+  // Handle Login Submit (identical endpoint, payload, role validation and redirects)
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
     if (!username.trim() || !password.trim()) {
       setError('Please enter both Username and Password.');
+      setShakeKey((prev) => prev + 1);
       return;
     }
 
@@ -42,298 +121,723 @@ export const LoginPage = ({ onSuccessToast }) => {
       const returnedRole = data.role || 'Cashier';
       if (returnedRole.toLowerCase() !== selectedRole.toLowerCase()) {
         setError(`This account is registered as ${returnedRole}, not ${selectedRole}.`);
+        setShakeKey((prev) => prev + 1);
         setLoading(false);
         return;
       }
 
-      // 3. Fetch full user profile to get phone_number (not returned by /auth/login)
+      // 3. Fetch full user profile to get phone_number
       let userProfile = {};
       try {
         userProfile = await apiCall(`/users/${data.user_id}`);
       } catch (_profileErr) {
-        // Non-fatal: proceed without phone_number if profile fetch fails
+        // Non-fatal
       }
 
-      // 4. Merge login response + profile, then save to AuthContext / localStorage
-      //    Fields from /auth/login: user_id, username, full_name, business_name, role
-      //    Additional from /users/{id}: phone_number (and any other profile fields)
+      // 4. Merge login response + profile, then trigger smooth exit animation
       const mergedUser = {
         ...data,
         phone_number: userProfile.phone_number ?? null,
       };
-      loginUser(mergedUser);
-      if (onSuccessToast) {
-        onSuccessToast(`Welcome back, ${data.full_name}! Logged in as ${data.role}.`, 'success');
-      }
+
+      setIsSuccessExit(true);
+      setTimeout(() => {
+        loginUser(mergedUser);
+        if (onSuccessToast) {
+          onSuccessToast(`Welcome back, ${data.full_name}! Logged in as ${data.role}.`, 'success');
+        }
+      }, 350);
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');
+      setShakeKey((prev) => prev + 1);
     } finally {
       setLoading(false);
     }
   };
 
-  // Demo buttons autofill
-  const handleDemoFill = (roleType) => {
-    setSelectedRole(roleType);
-    if (roleType === 'CASHIER') {
-      setUsername('cashier1');
-      setPassword('cashier123');
-      setUserId('USR-CASH-001');
-    } else {
-      setUsername('admin1');
-      setPassword('admin123');
-      setUserId('USR-ADM-001');
+  // Nav links definitions
+  const navLinks = [
+    { id: 'features', label: 'Features' },
+    { id: 'how-it-works', label: 'How it works' },
+    { id: 'for-msmes', label: 'For MSMEs' },
+    { id: 'about', label: 'About' },
+  ];
+
+  const getModalContent = (id) => {
+    switch (id) {
+      case 'features':
+        return {
+          title: 'Predictive Features for Retail',
+          description:
+            'Mirai combines next-generation weekly sales forecasting, AI inventory anomaly alerts, multi-counter instant POS billing, and real-time customer behavior clustering into one unified workspace.',
+          items: [
+            { icon: TrendingUp, title: 'Demand Forecasting', desc: 'Accurate revenue prediction trained on small/medium retail datasets.' },
+            { icon: Boxes, title: 'Smart Restock Alerts', desc: 'Automatic inventory threshold checks and reorder recommendations.' },
+            { icon: Receipt, title: 'Instant POS Billing', desc: 'Lightning-fast checkout with barcode scanning, UPI, and thermal receipts.' },
+            { icon: Users, title: 'Customer Insights', desc: 'Purchase frequency, repeat store loyalty, and churn prevention metrics.' }
+          ]
+        };
+      case 'how-it-works':
+        return {
+          title: 'How Mirai Works',
+          description:
+            'Every transaction recorded through the Mirai cashier POS seamlessly feeds the predictive business intelligence engine without manual data entry.',
+          items: [
+            { icon: Receipt, title: '1. Record Sales', desc: 'Cashiers process orders swiftly with automatic stock deduction.' },
+            { icon: TrendingUp, title: '2. Continuous Learning', desc: 'Sales trends, customer preferences, and seasonal spikes are indexed.' },
+            { icon: Boxes, title: '3. Actionable Insights', desc: 'Admins receive weekly revenue forecasts and proactive inventory advice.' }
+          ]
+        };
+      case 'for-msmes':
+        return {
+          title: 'Tailored for Growing MSMEs',
+          description:
+            'Built specifically for general stores, retail shops, and regional enterprises in India. Mirai eliminates costly enterprise ERP bloat and provides lean, actionable intelligence that drives store profitability.',
+          items: [
+            { icon: TrendingUp, title: 'Festive & Holiday Awareness', desc: 'Calibrated for local Indian festivals, weekly offs, and seasonal rush.' },
+            { icon: Boxes, title: 'Zero Cloud Setup Barrier', desc: 'Runs seamlessly in your browser with reliable local data persistence.' }
+          ]
+        };
+      case 'about':
+      case 'learn-more':
+      default:
+        return {
+          title: 'About Mirai Business Intelligence',
+          description:
+            'Mirai (未来, Japanese for "Future") empowers store owners to know tomorrow’s sales today. Created to bridge the gap between traditional retail operations and enterprise-grade predictive analytics.',
+          items: [
+            { icon: TrendingUp, title: 'Our Mission', desc: 'Empower retail store owners with clear predictive clarity and profitable inventory balance.' },
+            { icon: Users, title: 'Made for Pair Teams', desc: 'Dedicated views for Cashiers (fast POS billing) and Store Admins (executive forecasting).' }
+          ]
+        };
     }
-    setError('');
   };
 
+  const modalData = activeModal ? getModalContent(activeModal) : null;
+
   return (
-    <div className="min-h-screen w-full flex flex-col lg:flex-row bg-[#f4f3f8]">
-      {/* LEFT PANEL: Branding & Visual Identity (~45% width) */}
-      <div className="w-full lg:w-[45%] relative bg-gradient-to-br from-[#0b0f19] via-[#161836] to-[#0f172a] p-8 lg:p-14 flex flex-col justify-between overflow-hidden min-h-[400px] lg:min-h-screen text-white">
-        {/* Ambient Gradient Blobs */}
-        <div className="absolute -top-20 -left-20 w-80 h-80 bg-gradient-to-tr from-[#f2643a]/30 to-[#ff416c]/20 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-20 -right-20 w-96 h-96 bg-gradient-to-br from-indigo-600/20 to-purple-600/30 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute top-1/2 left-1/3 -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-orange-500/10 rounded-full blur-2xl pointer-events-none" />
+    <motion.div
+      onMouseMove={handleMouseMove}
+      initial={{ opacity: 1 }}
+      animate={{ opacity: isSuccessExit ? 0 : 1 }}
+      transition={{ duration: 0.35, ease: 'easeOut' }}
+      className="login-root"
+    >
+      {/* =======================================================================
+          FIX 3: Floating Background Isometric Parts (Right 60%, individual motion)
+          ======================================================================= */}
+      <FloatingParts mousePos={mousePos} isPageVisible={isPageVisible} />
 
-        {/* Top Logo / Brand Header */}
-        <div className="relative z-10 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#f2643a] to-[#ff416c] p-0.5 shadow-lg shadow-orange-500/20 flex items-center justify-center">
-              <div className="w-full h-full bg-[#0d111e] rounded-[14px] flex items-center justify-center">
-                <Sparkles className="w-5 h-5 text-orange-400 animate-pulse" />
-              </div>
-            </div>
-            <div>
-              <span className="text-2xl font-black tracking-tight bg-gradient-to-r from-white via-slate-100 to-orange-200 bg-clip-text text-transparent">
-                Biz<span className="text-[#f2643a]">AI</span>
-              </span>
-              <span className="block text-[10px] uppercase font-bold tracking-widest text-slate-400">
-                Business Intelligence
-              </span>
-            </div>
+      {/* =======================================================================
+          TOP NAVIGATION BAR (Sequence 2: 0.5s fade down)
+          ======================================================================= */}
+      <motion.header
+        initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, delay: 0.5, ease: [0.22, 1, 0.36, 1] }}
+        className="login-header"
+      >
+        {/* Brand Logo: Crest image (48px) + MIRAI wordmark + BUSINESS INTELLIGENCE */}
+        <div className="login-logo">
+          <img
+            src={miraiCrest}
+            alt="Mirai Crest"
+            className="login-logo-crest"
+          />
+          <div className="login-logo-text">
+            <span className="login-logo-brand">
+              MIRAI
+            </span>
+            <span className="login-logo-sub">
+              BUSINESS INTELLIGENCE
+            </span>
           </div>
-
-          <button
-            type="button"
-            onClick={() => alert("BizAI empowers Micro, Small & Medium Enterprises (MSMEs) with predictive sales forecasting, automated inventory optimization, financial analytics, and customer behavior insights.")}
-            className="hidden sm:flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-xs text-slate-200 hover:bg-white/20 transition-all shadow-sm"
-          >
-            <span>Learn More</span>
-            <HelpCircle className="w-3.5 h-3.5 text-orange-400" />
-          </button>
         </div>
 
-        {/* Center Content / Hero Messaging */}
-        <div className="relative z-10 my-auto py-12 space-y-6 max-w-lg">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-500/10 border border-orange-500/30 text-orange-300 text-xs font-semibold">
-            <Zap className="w-3.5 h-3.5" />
-            <span>AI-Powered Platform for MSMEs</span>
-          </div>
+        {/* Center Nav Links (Inter 16-17px, 32px gaps) */}
+        <nav className="login-nav">
+          {navLinks.map((link) => (
+            <button
+              key={link.id}
+              type="button"
+              onClick={() => setActiveModal(link.id)}
+              className="login-nav-link"
+            >
+              <span>{link.label}</span>
+              <span className="login-nav-underline" />
+            </button>
+          ))}
+        </nav>
 
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-[1.15] text-white">
-            Welcome to <span className="bg-gradient-to-r from-orange-400 via-pink-400 to-purple-300 bg-clip-text text-transparent">BizAI</span>
+        {/* Far Right "Learn more" Outlined Pill with margin-left: auto */}
+        <button
+          type="button"
+          onClick={() => setActiveModal('learn-more')}
+          className="login-learn-more-btn"
+        >
+          Learn more
+        </button>
+      </motion.header>
+
+      {/* =======================================================================
+          MAIN BODY LAYOUT: Left (1.15fr) & Right (0.85fr)
+          ======================================================================= */}
+      <main className="login-main">
+        {/* -------------------------------------------------------------------
+            FIX 1: LEFT COLUMN: Aligned to TOP, headline + paragraph moved up,
+            collage panel fills all remaining vertical space down to footer
+            ------------------------------------------------------------------- */}
+        <div className="login-left-col">
+          {/* Main Headline in EXACTLY 2 lines using explicit <br> and word reveal */}
+          <h1 className="login-headline">
+            {prefersReducedMotion ? (
+              <span>
+                Know tomorrow's <br />
+                sales,{' '}
+                <span className="login-headline-today">
+                  today.
+                  <svg className="login-headline-svg" height="12" viewBox="0 0 160 12" fill="none">
+                    <path d="M2 8 C40 2, 110 3, 158 7" stroke="#D9541E" strokeWidth="3.5" strokeLinecap="round" />
+                  </svg>
+                </span>
+              </span>
+            ) : (
+              <>
+                <span className="login-word-mask">
+                  <motion.span
+                    initial={{ y: '110%', opacity: 0 }}
+                    animate={{ y: '0%', opacity: 1 }}
+                    transition={{ duration: 0.6, delay: 0.70, ease: [0.22, 1, 0.36, 1] }}
+                    style={{ display: 'inline-block', marginRight: '14px' }}
+                  >
+                    Know
+                  </motion.span>
+                </span>
+                <span className="login-word-mask">
+                  <motion.span
+                    initial={{ y: '110%', opacity: 0 }}
+                    animate={{ y: '0%', opacity: 1 }}
+                    transition={{ duration: 0.6, delay: 0.77, ease: [0.22, 1, 0.36, 1] }}
+                    style={{ display: 'inline-block' }}
+                  >
+                    tomorrow's
+                  </motion.span>
+                </span>
+                <br />
+                <span className="login-word-mask">
+                  <motion.span
+                    initial={{ y: '110%', opacity: 0 }}
+                    animate={{ y: '0%', opacity: 1 }}
+                    transition={{ duration: 0.6, delay: 0.84, ease: [0.22, 1, 0.36, 1] }}
+                    style={{ display: 'inline-block', marginRight: '14px' }}
+                  >
+                    sales,
+                  </motion.span>
+                </span>
+                <span className="login-word-mask">
+                  <motion.span
+                    initial={{ y: 20, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    transition={{ duration: 0.6, delay: 1.30, ease: [0.22, 1, 0.36, 1] }}
+                    className="login-headline-today"
+                  >
+                    today.
+                    {/* Orange underline draws itself at 1.3s */}
+                    <svg className="login-headline-svg" height="12" viewBox="0 0 160 12" fill="none">
+                      <motion.path
+                        d="M2 8 C40 2, 110 3, 158 7"
+                        stroke="#D9541E"
+                        strokeWidth="3.5"
+                        strokeLinecap="round"
+                        initial={{ pathLength: 0 }}
+                        animate={{ pathLength: 1 }}
+                        transition={{ duration: 0.8, delay: 1.30, ease: 'easeOut' }}
+                      />
+                    </svg>
+                  </motion.span>
+                </span>
+              </>
+            )}
           </h1>
 
-          <p className="text-slate-300 text-sm sm:text-base leading-relaxed font-normal">
+          {/* Sequence 5: Paragraph fades up at 1.5s */}
+          <motion.p
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 1.50, ease: 'easeOut' }}
+            className="login-paragraph"
+          >
             Transform your store operations with smart sales prediction, automated inventory tracking, instant billing POS, and real-time customer insights designed specifically for growing MSMEs.
-          </p>
+          </motion.p>
 
-          {/* Feature Badges */}
-          <div className="grid grid-cols-3 gap-3 pt-2">
-            <div className="p-3 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm">
-              <BarChart3 className="w-5 h-5 text-orange-400 mb-1" />
-              <div className="text-xs font-bold text-slate-200">Sales AI</div>
-              <div className="text-[10px] text-slate-400">Forecast Demand</div>
+          {/* Sequence 6: Collage Panel & Orange offset block slide up at 1.8s */}
+          <motion.div
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 28 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 1.80, ease: [0.22, 1, 0.36, 1] }}
+            className="login-collage-wrapper"
+          >
+            {/* Solid orange (#D9541E) offset block */}
+            <motion.div
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.6, delay: 1.95, ease: 'easeOut' }}
+              className="login-collage-offset-block"
+            />
+
+            {/* Framed Collage Container */}
+            <div className="login-collage-frame">
+              <img
+                src={collageImg}
+                alt="Business Intelligence Analytics Collage"
+                className="login-collage-img"
+              />
             </div>
-            <div className="p-3 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm">
-              <Cpu className="w-5 h-5 text-pink-400 mb-1" />
-              <div className="text-xs font-bold text-slate-200">Smart POS</div>
-              <div className="text-[10px] text-slate-400">Fast Billing</div>
-            </div>
-            <div className="p-3 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm">
-              <ShieldCheck className="w-5 h-5 text-purple-400 mb-1" />
-              <div className="text-xs font-bold text-slate-200">Role Access</div>
-              <div className="text-[10px] text-slate-400">Cashier & Admin</div>
-            </div>
-          </div>
+
+            {/* Sequence 7: Floating Card 1: Next week forecast pops in at 2.2s */}
+            <motion.div
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.82 }}
+              animate={
+                prefersReducedMotion || !isPageVisible
+                  ? { opacity: 1, scale: 1, y: 0 }
+                  : { opacity: 1, scale: 1, y: [-5, 5, -5] }
+              }
+              transition={
+                prefersReducedMotion || !isPageVisible
+                  ? { duration: 0.4, delay: 2.20 }
+                  : {
+                      scale: { duration: 0.45, delay: 2.20, ease: [0.34, 1.56, 0.64, 1] },
+                      opacity: { duration: 0.35, delay: 2.20 },
+                      y: { duration: 4.5, repeat: Infinity, ease: 'easeInOut', delay: 2.65 },
+                    }
+              }
+              className="login-floating-card-forecast"
+            >
+              <div className="login-fc-title">
+                Next week forecast
+              </div>
+              <div className="login-fc-num">
+                ₹{countNumber} L
+              </div>
+              <div className="login-fc-bars">
+                {[35, 55, 45, 75, 95].map((val, idx) => (
+                  <motion.div
+                    key={idx}
+                    initial={prefersReducedMotion ? { height: `${val}%` } : { height: 0 }}
+                    animate={{ height: `${val}%` }}
+                    transition={{
+                      duration: 0.5,
+                      delay: 2.35 + idx * 0.08,
+                      ease: 'easeOut',
+                    }}
+                    className={`login-fc-bar ${idx === 4 ? 'active' : ''}`}
+                  />
+                ))}
+              </div>
+            </motion.div>
+
+            {/* Sequence 7: Floating Card 2: Today at the store pops in at 2.35s */}
+            <motion.div
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.82 }}
+              animate={
+                prefersReducedMotion || !isPageVisible
+                  ? { opacity: 1, scale: 1, y: 0 }
+                  : { opacity: 1, scale: 1, y: [5, -5, 5] }
+              }
+              transition={
+                prefersReducedMotion || !isPageVisible
+                  ? { duration: 0.4, delay: 2.35 }
+                  : {
+                      scale: { duration: 0.45, delay: 2.35, ease: [0.34, 1.56, 0.64, 1] },
+                      opacity: { duration: 0.35, delay: 2.35 },
+                      y: { duration: 5.0, repeat: Infinity, ease: 'easeInOut', delay: 2.80 },
+                    }
+              }
+              className="login-floating-card-store"
+            >
+              <div className="login-store-title">
+                Today at the store
+              </div>
+              <div>
+                {[
+                  '42 bills generated',
+                  'Restock alert: Sugar 5kg',
+                  'Top seller: Basmati Rice',
+                ].map((item, idx) => (
+                  <motion.div
+                    key={idx}
+                    initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: -8 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.35, delay: 2.50 + idx * 0.12 }}
+                    className="login-store-item"
+                  >
+                    <div className="login-store-check">
+                      <Check style={{ width: 10, height: 10, strokeWidth: 3 }} />
+                    </div>
+                    <span>{item}</span>
+                  </motion.div>
+                ))}
+              </div>
+            </motion.div>
+          </motion.div>
         </div>
 
-        {/* Footer info inside Left Panel */}
-        <div className="relative z-10 text-xs text-slate-500 pt-4 border-t border-white/10 flex items-center justify-between">
-          <span>&copy; 2026 BizAI Technologies</span>
-          <span className="text-[11px] text-slate-400">Connected to FastAPI: localhost:8000</span>
-        </div>
-      </div>
+        {/* -------------------------------------------------------------------
+            RIGHT COLUMN: Login Card (Sequence 1: Slides in FIRST at 0.0s)
+            ------------------------------------------------------------------- */}
+        <div className="login-right-col">
+          <motion.div
+            key={shakeKey}
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: 60 }}
+            animate={
+              shakeKey > 0
+                ? { x: [0, -10, 10, -6, 6, 0], opacity: 1 }
+                : { x: 0, opacity: 1 }
+            }
+            transition={
+              shakeKey > 0
+                ? { duration: 0.4, ease: 'easeInOut' }
+                : { duration: 0.8, delay: 0.0, ease: [0.22, 1, 0.36, 1] }
+            }
+            className="login-card"
+          >
+            <AnimatePresence mode="wait">
+              {viewState === 'register' ? (
+                <motion.div
+                  key="register"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.2 }}
+                  style={{ maxHeight: '72vh', overflowY: 'auto', paddingRight: '4px' }}
+                >
+                  <RegisterForm
+                    onSwitchToLogin={() => setViewState('login')}
+                    onSuccessMessage={(msg) => {
+                      if (onSuccessToast) onSuccessToast(msg, 'success');
+                    }}
+                  />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="login"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  {/* Card Header: Title (Instrument Serif Regular) + Subtitle (DM Sans) */}
+                  <div className="login-card-header">
+                    <h2 className="login-card-title">
+                      Sign in to Mirai
+                    </h2>
+                    <p className="login-card-subtitle">
+                      Select your role and enter your credentials
+                    </p>
+                  </div>
 
-      {/* RIGHT PANEL: Auth Container (~55% width) */}
-      <div className="w-full lg:w-[55%] flex items-center justify-center p-6 sm:p-12 lg:p-16">
-        <div className="w-full max-w-md bg-white/80 backdrop-blur-xl border border-white/60 shadow-2xl rounded-3xl p-8 sm:p-10 transition-all duration-300">
-          {viewState === 'register' ? (
-            <RegisterForm
-              onSwitchToLogin={() => setViewState('login')}
-              onSuccessMessage={(msg) => {
-                if (onSuccessToast) onSuccessToast(msg, 'success');
+                  {/* Role Toggle: Cashier | Admin */}
+                  <div className="login-role-toggle">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRole('CASHIER')}
+                      className={`login-role-btn ${selectedRole === 'CASHIER' ? 'active' : ''}`}
+                    >
+                      {selectedRole === 'CASHIER' && (
+                        <motion.div
+                          layoutId="activeRoleIndicator"
+                          transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                          className="login-role-indicator"
+                        />
+                      )}
+                      <span>Cashier</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRole('ADMIN')}
+                      className={`login-role-btn ${selectedRole === 'ADMIN' ? 'active' : ''}`}
+                    >
+                      {selectedRole === 'ADMIN' && (
+                        <motion.div
+                          layoutId="activeRoleIndicator"
+                          transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                          className="login-role-indicator"
+                        />
+                      )}
+                      <span>Admin</span>
+                    </button>
+                  </div>
+
+                  {/* Inline Error Message */}
+                  {error && (
+                    <div className="login-error-alert">
+                      <span className="login-error-dot" />
+                      <span>{error}</span>
+                    </div>
+                  )}
+
+                  {/* Login Form */}
+                  <form onSubmit={handleLoginSubmit}>
+                    {/* USERNAME Field */}
+                    <div className="login-field-group">
+                      <label
+                        className={`login-field-label ${focusedField === 'username' ? 'focused' : ''}`}
+                      >
+                        USERNAME
+                      </label>
+                      <div className="login-input-wrap">
+                        <User
+                          className={`login-input-icon ${focusedField === 'username' ? 'focused' : ''}`}
+                        />
+                        <input
+                          type="text"
+                          required
+                          placeholder="Enter your username"
+                          value={username}
+                          onFocus={() => setFocusedField('username')}
+                          onBlur={() => setFocusedField(null)}
+                          onChange={(e) => setUsername(e.target.value)}
+                          className="login-input"
+                        />
+                      </div>
+                    </div>
+
+                    {/* PASSWORD Field */}
+                    <div className="login-field-group">
+                      <label
+                        className={`login-field-label ${focusedField === 'password' ? 'focused' : ''}`}
+                      >
+                        PASSWORD
+                      </label>
+                      <div className="login-input-wrap">
+                        <Lock
+                          className={`login-input-icon ${focusedField === 'password' ? 'focused' : ''}`}
+                        />
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          required
+                          placeholder="••••••••"
+                          value={password}
+                          onFocus={() => setFocusedField('password')}
+                          onBlur={() => setFocusedField(null)}
+                          onChange={(e) => setPassword(e.target.value)}
+                          className="login-input"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          className="login-password-toggle"
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        >
+                          {showPassword ? (
+                            <EyeOff style={{ width: 18, height: 18 }} />
+                          ) : (
+                            <Eye style={{ width: 18, height: 18 }} />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Submit CTA Button */}
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="login-submit-btn"
+                    >
+                      {loading ? (
+                        <>
+                          <Loader2 className="animate-spin" style={{ width: 18, height: 18 }} />
+                          <span>Signing in…</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>Sign in as {selectedRole === 'CASHIER' ? 'Cashier' : 'Admin'}</span>
+                          <ArrowRight style={{ width: 18, height: 18 }} />
+                        </>
+                      )}
+                    </button>
+                  </form>
+
+                  {/* Divider */}
+                  <div className="login-card-divider" />
+
+                  {/* Create Account Link */}
+                  <p className="login-create-account">
+                    Don't have an account?{' '}
+                    <button
+                      type="button"
+                      onClick={() => setViewState('register')}
+                      className="login-create-account-btn"
+                    >
+                      Create one
+                    </button>
+                  </p>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </motion.div>
+        </div>
+      </main>
+
+      {/* =======================================================================
+          FOOTER (Fades in)
+          ======================================================================= */}
+      <motion.footer
+        initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.5, delay: 2.0 }}
+        className="login-footer"
+      >
+        &copy; 2026 Mirai
+      </motion.footer>
+
+      {/* =======================================================================
+          NAV MODAL (Features, How it works, For MSMEs, About)
+          ======================================================================= */}
+      <AnimatePresence>
+        {activeModal && modalData && (
+          <div
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 50,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '16px',
+            }}
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setActiveModal(null)}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                backgroundColor: 'rgba(17, 17, 17, 0.45)',
               }}
             />
-          ) : (
-            <div className="space-y-6">
-              {/* Header */}
-              <div>
-                <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Sign In to BizAI</h2>
-                <p className="text-sm text-slate-500 mt-1">Select your role and enter your credentials</p>
-              </div>
 
-              {/* Role Toggle: Pill-shaped Segmented Control */}
-              <div className="p-1 bg-slate-200/80 rounded-full flex items-center shadow-inner relative">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.25, ease: 'easeOut' }}
+              style={{
+                position: 'relative',
+                width: '100%',
+                maxWidth: '520px',
+                backgroundColor: '#FFFFFF',
+                borderRadius: '24px',
+                padding: '28px',
+                boxShadow: '0 25px 60px rgba(0,0,0,0.2)',
+                border: '1px solid #E3DCCB',
+                zIndex: 10,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '16px', marginBottom: '16px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <img src={miraiCrest} alt="" style={{ height: '36px', width: 'auto', objectFit: 'contain' }} />
+                  <h3 style={{ fontFamily: 'Instrument Serif, Georgia, serif', fontSize: '28px', color: '#111111', margin: 0, lineHeight: 1.1 }}>
+                    {modalData.title}
+                  </h3>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setSelectedRole('CASHIER')}
-                  className={`flex-1 py-2.5 rounded-full text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 ${
-                    selectedRole === 'CASHIER'
-                      ? 'bg-white text-slate-900 shadow-md font-extrabold'
-                      : 'text-slate-500 hover:text-slate-800'
-                  }`}
+                  onClick={() => setActiveModal(null)}
+                  style={{
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '50%',
+                    border: '1px solid #E3DCCB',
+                    color: '#6B665C',
+                    background: '#FAF7F0',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  aria-label="Close modal"
                 >
-                  <Cpu className="w-3.5 h-3.5 text-orange-500" />
-                  <span>CASHIER</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedRole('ADMIN')}
-                  className={`flex-1 py-2.5 rounded-full text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 ${
-                    selectedRole === 'ADMIN'
-                      ? 'bg-white text-slate-900 shadow-md font-extrabold'
-                      : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-purple-500" />
-                  <span>ADMIN</span>
+                  <X style={{ width: 16, height: 16 }} />
                 </button>
               </div>
 
-              {/* Inline Error Display */}
-              {error && (
-                <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2.5 animate-shake">
-                  <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
-                  <span>{error}</span>
+              <p style={{ fontFamily: 'DM Sans, sans-serif', fontSize: '14px', color: '#6B665C', lineHeight: 1.5, marginBottom: '20px' }}>
+                {modalData.description}
+              </p>
+
+              {modalData.items && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
+                  {modalData.items.map((it, idx) => {
+                    const IconComp = it.icon || HelpCircle;
+                    return (
+                      <div
+                        key={idx}
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: '14px',
+                          backgroundColor: '#FAF7F0',
+                          border: '1px solid #E3DCCB',
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: '12px',
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: '32px',
+                            height: '32px',
+                            borderRadius: '8px',
+                            backgroundColor: 'rgba(217, 84, 30, 0.1)',
+                            color: '#D9541E',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                            marginTop: '2px',
+                          }}
+                        >
+                          <IconComp style={{ width: 16, height: 16 }} />
+                        </div>
+                        <div>
+                          <div style={{ fontFamily: 'DM Sans, sans-serif', fontWeight: 700, fontSize: '13px', color: '#111111' }}>
+                            {it.title}
+                          </div>
+                          <div style={{ fontFamily: 'DM Sans, sans-serif', fontSize: '12px', color: '#6B665C', marginTop: '2px' }}>
+                            {it.desc}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 
-              {/* LOGIN FORM */}
-              <form onSubmit={handleLoginSubmit} className="space-y-4">
-                {/* User ID Field (Display-only per spec: NOT sent to login API) */}
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                      USER ID
-                    </label>
-                    <span className="text-[10px] text-slate-400 font-medium lowercase">
-                      (display-only notice)
-                    </span>
-                  </div>
-                  <input
-                    type="text"
-                    placeholder="Your user ID (e.g. USR001)"
-                    value={userId}
-                    onChange={(e) => setUserId(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 transition-all shadow-inner"
-                  />
-                </div>
-
-                {/* Username Field */}
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                    USERNAME <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Enter your username"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-2xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 transition-all shadow-sm"
-                    />
-                    <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-                  </div>
-                </div>
-
-                {/* Password Field */}
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                    PASSWORD <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="password"
-                      required
-                      placeholder="••••••••"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-2xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 transition-all shadow-sm"
-                    />
-                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-                  </div>
-                </div>
-
-                {/* Primary CTA */}
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-3.5 rounded-full btn-gradient font-bold text-sm shadow-xl flex items-center justify-center gap-2 mt-2 disabled:opacity-70 disabled:cursor-not-allowed group"
-                >
-                  {loading ? (
-                    <span>Authenticating...</span>
-                  ) : (
-                    <>
-                      <span>Sign In as {selectedRole}</span>
-                      <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                    </>
-                  )}
-                </button>
-
-                {/* Demo Helper Buttons */}
-                <div className="pt-2">
-                  <div className="text-[11px] font-semibold text-center text-slate-400 uppercase tracking-wider mb-2">
-                    Quick Demo Credentials
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleDemoFill('CASHIER')}
-                      className="px-3 py-2 rounded-full border border-slate-200 bg-slate-50 hover:bg-orange-50 hover:border-orange-300 text-xs font-semibold text-slate-600 hover:text-[#f2643a] transition-all text-center"
-                    >
-                      Demo Cashier
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDemoFill('ADMIN')}
-                      className="px-3 py-2 rounded-full border border-slate-200 bg-slate-50 hover:bg-purple-50 hover:border-purple-300 text-xs font-semibold text-slate-600 hover:text-purple-600 transition-all text-center"
-                    >
-                      Demo Admin
-                    </button>
-                  </div>
-                </div>
-              </form>
-
-              {/* Create Account Link */}
-              <div className="text-center pt-2 border-t border-slate-100">
-                <p className="text-xs text-slate-500">
-                  Don't have an account?{' '}
-                  <button
-                    type="button"
-                    onClick={() => setViewState('register')}
-                    className="font-bold text-[#f2643a] hover:underline"
-                  >
-                    Create one
-                  </button>
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                style={{
+                  width: '100%',
+                  height: '44px',
+                  borderRadius: '9999px',
+                  backgroundColor: '#111111',
+                  color: '#F3EEE3',
+                  fontFamily: 'DM Sans, sans-serif',
+                  fontWeight: 600,
+                  fontSize: '14px',
+                  border: 'none',
+                  cursor: 'pointer',
+                }}
+              >
+                Close
+              </button>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+    </motion.div>
   );
 };

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LoginPage } from './components/LoginPage';
 import { CashierSidebar } from './components/CashierSidebar';
@@ -53,19 +54,57 @@ const AppContent = () => {
     );
   }
 
-  // Cashier Dashboard view
+  // Cashier Dashboard View (Mirai Theme 100dvh Zero-Scroll Outer Shell)
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#f4f3f8] text-slate-800">
-      {/* Cashier Sidebar */}
+    <div
+      style={{
+        height: '100dvh',
+        display: 'grid',
+        gridTemplateColumns: '280px minmax(0, 1fr)',
+        overflow: 'hidden',
+        backgroundColor: '#F3EEE3',
+        color: '#111111',
+        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+      }}
+    >
+      {/* Cashier Sticky Full-Height Sidebar (280px) */}
       <CashierSidebar activeNav={activeNav} setActiveNav={setActiveNav} />
 
-      {/* Main Content Area */}
-      <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto max-w-7xl mx-auto w-full">
-        {activeNav === 'inventory' ? (
-          <InventoryView onToast={showToast} />
-        ) : (
-          <BillingView onToast={showToast} />
-        )}
+      {/* Main Content Area (Only this area scrolls) */}
+      <main
+        style={{
+          height: '100dvh',
+          overflowY: 'auto',
+          backgroundColor: '#F3EEE3',
+          padding: 'clamp(24px, 3vw, 48px)',
+          boxSizing: 'border-box',
+        }}
+      >
+        <div style={{ maxWidth: '1400px', margin: '0 auto', width: '100%' }}>
+          <AnimatePresence mode="wait">
+            {activeNav === 'inventory' ? (
+              <motion.div
+                key="inventory"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <InventoryView onToast={showToast} />
+              </motion.div>
+            ) : (
+              <motion.div
+                key="billing"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <BillingView onToast={showToast} />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </main>
 
       {/* Global Toast */}

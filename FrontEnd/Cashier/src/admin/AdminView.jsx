@@ -13,15 +13,15 @@ export const AdminView = ({ onToast }) => {
   const renderView = () => {
     switch (activeNav) {
       case 'dashboard':
-        return <DashboardView />;
+        return <DashboardView onToast={onToast} />;
       case 'forecasting':
-        return <ForecastingView />;
+        return <ForecastingView onToast={onToast} />;
       case 'order-history':
-        return <AdminOrderHistoryView />;
+        return <AdminOrderHistoryView onToast={onToast} />;
       case 'staff':
-        return <StaffView />;
+        return <StaffView onToast={onToast} />;
       default:
-        return <DashboardView />;
+        return <DashboardView onToast={onToast} />;
     }
   };
 
@@ -29,37 +29,61 @@ export const AdminView = ({ onToast }) => {
 
   return (
     <ForecastingChatProvider>
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: 'easeOut' }}
-        className={`min-h-screen ${isForecasting ? 'lg:h-screen lg:overflow-hidden' : ''} flex flex-col lg:flex-row bg-[#f4f3f8] text-slate-800 selection:bg-orange-200 selection:text-orange-900`}
+      <div
+        style={{
+          height: '100dvh',
+          display: 'grid',
+          gridTemplateColumns: '280px minmax(0, 1fr)',
+          overflow: 'hidden',
+          backgroundColor: '#F3EEE3',
+          color: '#111111',
+          fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+        }}
       >
-        {/* Left Sidebar */}
+        {/* Sticky Full-Height Sidebar (280px) */}
         <AdminSidebar activeNav={activeNav} setActiveNav={setActiveNav} />
 
-        {/* Main Content Area with View Transition Animation */}
+        {/* Main Content Area (Only this area scrolls) */}
         <main
-          className={`flex-1 ${
-            isForecasting
-              ? 'p-2 sm:p-3 lg:p-4 h-[100dvh] lg:h-screen flex flex-col overflow-hidden'
-              : 'p-4 sm:p-6 lg:p-8 overflow-y-auto'
-          } max-w-7xl mx-auto w-full`}
+          style={{
+            height: '100dvh',
+            overflowY: isForecasting ? 'hidden' : 'auto',
+            overflowX: 'hidden',
+            backgroundColor: '#F3EEE3',
+            padding: isForecasting
+              ? 'clamp(14px, 1.8vw, 24px)'
+              : 'clamp(24px, 3vw, 48px)',
+            boxSizing: 'border-box',
+            display: 'flex',
+            flexDirection: 'column',
+          }}
         >
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeNav}
-              initial={{ opacity: 0, x: 15, y: 5 }}
-              animate={{ opacity: 1, x: 0, y: 0 }}
-              exit={{ opacity: 0, x: -15, y: -5 }}
-              transition={{ duration: 0.25, ease: 'easeInOut' }}
-              className={`w-full ${isForecasting ? 'h-full flex-1 flex flex-col min-h-0' : ''}`}
-            >
-              {renderView()}
-            </motion.div>
-          </AnimatePresence>
+          <div
+            style={{
+              maxWidth: '1400px',
+              margin: '0 auto',
+              width: '100%',
+              height: isForecasting ? '100%' : 'auto',
+              display: isForecasting ? 'flex' : 'block',
+              flexDirection: isForecasting ? 'column' : 'initial',
+              minHeight: 0,
+            }}
+          >
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeNav}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                className={isForecasting ? 'h-full flex-1 flex flex-col min-h-0' : 'w-full'}
+              >
+                {renderView()}
+              </motion.div>
+            </AnimatePresence>
+          </div>
         </main>
-      </motion.div>
+      </div>
     </ForecastingChatProvider>
   );
 };

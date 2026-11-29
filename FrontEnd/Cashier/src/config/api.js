@@ -1,4 +1,4 @@
-export const API_BASE_URL = 'http://127.0.0.1:8000';
+export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
 export const apiCall = async (endpoint, options = {}) => {
   const url = `${API_BASE_URL}${endpoint}`;
@@ -14,6 +14,7 @@ export const apiCall = async (endpoint, options = {}) => {
       headers,
     });
   } catch (err) {
+    console.error(`Network Error connecting to ${url}:`, err);
     if (err.name === 'TypeError' || err.message?.includes('fetch')) {
       throw new Error(`Cannot connect to backend server at ${API_BASE_URL}. Please verify FastAPI is running on port 8000.`);
     }
@@ -32,6 +33,7 @@ export const apiCall = async (endpoint, options = {}) => {
   }
 
   if (!response.ok) {
+    console.error(`API Call failed [${response.status}] ${endpoint}:`, data);
     const errorMessage = data?.detail 
       ? (typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail))
       : (data?.raw || `Request failed with status ${response.status}`);

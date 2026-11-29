@@ -1,0 +1,663 @@
+/* ==========================================================================
+   MIRAI LOGIN PAGE - DEDICATED STYLESHEET
+   Zero-scroll 100dvh desktop layout, exact geometry, pure responsive clamps
+   ========================================================================== */
+
+.login-root {
+  position: relative;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background-color: #F3EEE3;
+  color: #111111;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  user-select: none;
+}
+
+/* --------------------------------------------------------------------------
+   Header: Logo left, Nav center, "Learn more" far right
+   -------------------------------------------------------------------------- */
+.login-header {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  padding: 14px clamp(24px, 3.5vw, 56px);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.login-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: default;
+}
+
+.login-logo-crest {
+  height: 48px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
+}
+
+.login-logo-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.login-logo-brand {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-weight: 600;
+  font-size: 24px;
+  letter-spacing: 0.12em;
+  color: #111111;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.login-logo-sub {
+  font-family: 'Inter', sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  color: #6B665C;
+  margin-top: 3px;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.login-nav {
+  display: flex;
+  align-items: center;
+  margin-left: clamp(24px, 3vw, 48px);
+  gap: 32px;
+}
+
+.login-nav-link {
+  position: relative;
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(16px, 1.15vw, 17px);
+  font-weight: 500;
+  color: #111111;
+  background: none;
+  border: none;
+  padding: 4px 0;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.login-nav-link:hover {
+  color: #D9541E;
+}
+
+.login-nav-underline {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  height: 2px;
+  background-color: #D9541E;
+  transition: width 0.25s ease-out;
+}
+
+.login-nav-link:hover .login-nav-underline {
+  width: 100%;
+}
+
+.login-learn-more-btn {
+  margin-left: auto;
+  padding: 8px 24px;
+  border-radius: 9999px;
+  border: 1px solid #111111;
+  background: transparent;
+  color: #111111;
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(15px, 1.05vw, 16px);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.login-learn-more-btn:hover {
+  background-color: #111111;
+  color: #F3EEE3;
+}
+
+/* --------------------------------------------------------------------------
+   Main Grid: Left (1.15fr) & Right (0.85fr)
+   -------------------------------------------------------------------------- */
+.login-main {
+  position: relative;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: clamp(24px, 4vw, 72px);
+  padding: 0 clamp(24px, 3.5vw, 56px);
+  min-height: 0;
+  align-items: stretch;
+  box-sizing: border-box;
+}
+
+/* --------------------------------------------------------------------------
+   Left Column: Aligned to TOP, headline + paragraph moved up,
+   collage panel fills remaining vertical space down to footer
+   -------------------------------------------------------------------------- */
+.login-left-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding-top: clamp(12px, 3vh, 40px);
+  gap: clamp(10px, 1.8vh, 18px);
+  min-height: 0;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.login-headline {
+  font-family: 'Inter Tight', sans-serif;
+  font-weight: 800;
+  font-size: clamp(44px, min(5.8vw, 11vh), 92px);
+  line-height: 1.02;
+  color: #111111;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+  margin: 0;
+}
+
+.login-word-mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  padding-bottom: 2px;
+}
+
+.login-headline-today {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  color: #D9541E;
+  position: relative;
+  display: inline-block;
+}
+
+.login-headline-svg {
+  position: absolute;
+  bottom: -6px;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.login-paragraph {
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(16px, min(1.35vw, 2.6vh), 20px);
+  line-height: 1.5;
+  color: #55504A;
+  max-width: 600px;
+  margin: 0;
+}
+
+/* Collage Panel Wrapper: Fills all remaining vertical space */
+.login-collage-wrapper {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  margin-right: 28px;
+  margin-bottom: clamp(20px, 3vh, 36px);
+  max-width: clamp(480px, 42vw, 620px);
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.login-collage-offset-block {
+  position: absolute;
+  inset: 20px -20px -20px 20px;
+  border-radius: 24px;
+  background-color: #D9541E;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.login-collage-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  border-radius: 24px;
+  border: 1.5px solid #111111;
+  background-color: #FAF7F0;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+}
+
+.login-collage-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Floating Cards relative to panel */
+.login-floating-card-forecast {
+  position: absolute;
+  top: -14px;
+  right: -20px;
+  background: #FFFFFF;
+  border-radius: 16px;
+  padding: clamp(12px, 1.6vh, 18px);
+  box-shadow: 0 16px 36px rgba(17, 17, 17, 0.09);
+  border: 1px solid #E3DCCB;
+  z-index: 2;
+  min-width: 165px;
+}
+
+.login-fc-title {
+  font-family: 'DM Sans', sans-serif;
+  font-size: clamp(15px, 1.7vh, 17px);
+  font-weight: 500;
+  color: #6B665C;
+}
+
+.login-fc-num {
+  font-family: 'DM Sans', sans-serif;
+  font-size: clamp(28px, 3.5vh, 32px);
+  font-weight: 700;
+  color: #111111;
+  letter-spacing: -0.02em;
+  margin-top: 2px;
+}
+
+.login-fc-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 24px;
+  margin-top: 8px;
+}
+
+.login-fc-bar {
+  width: 8px;
+  border-radius: 2px 2px 0 0;
+  background-color: #111111;
+}
+
+.login-fc-bar.active {
+  background-color: #D9541E;
+}
+
+.login-floating-card-store {
+  position: absolute;
+  bottom: -18px;
+  left: -12px;
+  background: #FFFFFF;
+  border-radius: 16px;
+  padding: clamp(12px, 1.7vh, 18px);
+  box-shadow: 0 16px 36px rgba(17, 17, 17, 0.09);
+  border: 1px solid #E3DCCB;
+  z-index: 2;
+  min-width: 220px;
+}
+
+.login-store-title {
+  font-family: 'DM Sans', sans-serif;
+  font-size: clamp(15px, 1.7vh, 17px);
+  font-weight: 700;
+  color: #6B665C;
+  margin-bottom: 8px;
+}
+
+.login-store-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'DM Sans', sans-serif;
+  font-size: clamp(14px, 1.6vh, 15px);
+  font-weight: 500;
+  color: #111111;
+  margin-bottom: 6px;
+}
+
+.login-store-item:last-child {
+  margin-bottom: 0;
+}
+
+.login-store-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background-color: #111111;
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Right Column & Login Card
+   -------------------------------------------------------------------------- */
+.login-right-col {
+  align-self: center;
+  justify-self: center;
+  position: relative;
+  z-index: 10;
+}
+
+.login-card {
+  width: clamp(400px, 34vw, 560px);
+  padding: clamp(24px, 3.8vh, 44px);
+  border-radius: 24px;
+  background: #FFFFFF;
+  box-shadow: 0 20px 60px rgba(17, 17, 17, 0.08);
+  border: 1px solid #E3DCCB;
+  box-sizing: border-box;
+}
+
+/* Card Header: Instrument Serif Regular (NOT Inter, NOT bold) */
+.login-card-header {
+  margin-bottom: clamp(14px, 2.2vh, 24px);
+}
+
+.login-card-title {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-weight: 400;
+  font-style: normal;
+  font-size: clamp(34px, 5vh, 44px);
+  color: #111111;
+  line-height: 1.08;
+  margin: 0;
+}
+
+.login-card-subtitle {
+  font-family: 'DM Sans', sans-serif;
+  font-size: clamp(15px, 2.2vh, 17px);
+  color: #6B665C;
+  margin: clamp(4px, 0.8vh, 8px) 0 0 0;
+}
+
+/* Role Toggle: Cashier | Admin */
+.login-role-toggle {
+  display: flex;
+  align-items: center;
+  height: clamp(44px, 6vh, 52px);
+  background: #F3EEE3;
+  border-radius: 12px;
+  padding: 4px;
+  margin-bottom: clamp(12px, 2vh, 20px);
+  position: relative;
+}
+
+.login-role-btn {
+  flex: 1;
+  height: 100%;
+  border-radius: 9px;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  border: none;
+  background: transparent;
+  color: #6B665C;
+  cursor: pointer;
+  position: relative;
+  z-index: 1;
+  transition: color 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.login-role-btn.active {
+  color: #FFFFFF;
+}
+
+.login-role-indicator {
+  position: absolute;
+  inset: 0;
+  background-color: #111111;
+  border-radius: 9px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  z-index: -1;
+}
+
+/* Input Fields */
+.login-field-group {
+  margin-bottom: clamp(10px, 1.8vh, 18px);
+}
+
+.login-field-label {
+  display: block;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6B665C;
+  margin-bottom: 8px;
+  transition: color 0.2s ease;
+}
+
+.login-field-label.focused {
+  color: #111111;
+}
+
+.login-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.login-input {
+  width: 100%;
+  height: clamp(46px, 6.4vh, 56px);
+  padding: 0 16px 0 46px;
+  border-radius: 14px;
+  background-color: #FAF7F0;
+  border: 1px solid #E3DCCB;
+  color: #111111;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 17px;
+  box-sizing: border-box;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.login-input:focus {
+  border-color: #D9541E;
+  box-shadow: 0 0 0 3px rgba(217, 84, 30, 0.12);
+}
+
+.login-input-icon {
+  position: absolute;
+  left: 14px;
+  width: 18px;
+  height: 18px;
+  color: #948E84;
+  pointer-events: none;
+  transition: color 0.2s ease;
+}
+
+.login-input-icon.focused {
+  color: #D9541E;
+}
+
+.login-password-toggle {
+  position: absolute;
+  right: 14px;
+  background: none;
+  border: none;
+  padding: 4px;
+  color: #948E84;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.2s ease;
+}
+
+.login-password-toggle:hover {
+  color: #111111;
+}
+
+/* Submit CTA Button: 48-58px, #D9541E, 17px, pill */
+.login-submit-btn {
+  width: 100%;
+  height: clamp(48px, 6.6vh, 58px);
+  border-radius: 9999px;
+  background-color: #D9541E;
+  border: none;
+  color: #FFFFFF;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 6px 20px rgba(217, 84, 30, 0.3);
+  transition: background-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+  margin-top: clamp(8px, 1.2vh, 14px);
+}
+
+.login-submit-btn:hover {
+  background-color: #BF4615;
+  box-shadow: 0 8px 26px rgba(217, 84, 30, 0.4);
+}
+
+.login-submit-btn:active {
+  transform: scale(0.98);
+}
+
+.login-submit-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* Divider & Footer link inside card */
+.login-card-divider {
+  border-top: 1px solid #E3DCCB;
+  margin: clamp(10px, 1.8vh, 18px) 0;
+}
+
+.login-create-account {
+  text-align: center;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 15px;
+  color: #6B665C;
+  margin: 0;
+}
+
+.login-create-account-btn {
+  background: none;
+  border: none;
+  color: #D9541E;
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+  padding: 0 0 0 4px;
+}
+
+.login-create-account-btn:hover {
+  text-decoration: underline;
+}
+
+/* Error Alert */
+.login-error-alert {
+  padding: 10px 14px;
+  margin-bottom: clamp(10px, 1.5vh, 16px);
+  border-radius: 12px;
+  background-color: #FAF7F0;
+  border: 1px solid #FCA5A5;
+  color: #B91C1C;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.login-error-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #EF4444;
+  flex-shrink: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Footer: 10px padding, 13px muted
+   -------------------------------------------------------------------------- */
+.login-footer {
+  position: relative;
+  z-index: 10;
+  padding: 10px clamp(24px, 3.5vw, 56px);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  color: #6B665C;
+  box-sizing: border-box;
+}
+
+/* --------------------------------------------------------------------------
+   Mobile & Tablet Fallback (< 1024px)
+   -------------------------------------------------------------------------- */
+@media (max-width: 1023px) {
+  .login-root {
+    width: 100%;
+    min-height: 100vh;
+    height: auto;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .login-nav {
+    display: none;
+  }
+
+  .login-floating-parts-container {
+    display: none !important;
+  }
+
+  .login-main {
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+    padding: 24px clamp(20px, 4vw, 36px);
+  }
+
+  .login-left-col {
+    width: 100%;
+    height: auto;
+    padding-top: 0;
+  }
+
+  .login-collage-wrapper {
+    max-width: 100%;
+    min-height: 260px;
+    height: 280px;
+  }
+
+  .login-headline {
+    white-space: normal;
+  }
+
+  .login-right-col {
+    width: 100%;
+  }
+
+  .login-card {
+    width: 100%;
+    max-width: 520px;
+    margin: 0 auto;
+  }
+}

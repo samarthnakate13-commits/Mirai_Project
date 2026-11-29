@@ -1,0 +1,62 @@
+/* Mirai Global Theme Variables */
+:root {
+  --cream: #F3EEE3;
+  --ink: #111111;
+  --orange: #D9541E;
+  --border: #E3DCCB;
+  --input-fill: #FAF7F0;
+  --muted: #6B665C;
+  --white: #FFFFFF;
+
+  --font-heading: 'Inter Tight', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: 'Instrument Serif', Georgia, serif;
+  --font-card: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-brand: 'Cormorant Garamond', Georgia, serif;
+}
+
+/* Mirai Theme Utility Classes */
+.bg-mirai-cream {
+  background-color: var(--cream);
+}
+
+.text-mirai-ink {
+  color: var(--ink);
+}
+
+.text-mirai-orange {
+  color: var(--orange);
+}
+
+.text-mirai-muted {
+  color: var(--muted);
+}
+
+.border-mirai-border {
+  border-color: var(--border);
+}
+
+.bg-mirai-fill {
+  background-color: var(--input-fill);
+}
+
+.font-heading {
+  font-family: var(--font-heading);
+}
+
+.font-ui {
+  font-family: var(--font-ui);
+}
+
+.font-serif {
+  font-family: var(--font-serif);
+}
+
+.font-card {
+  font-family: var(--font-card);
+}
+
+.font-brand {
+  font-family: var(--font-brand);
+}
+

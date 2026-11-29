@@ -1,7 +1,28 @@
 import React, { useState, useEffect } from 'react';
-import { ShoppingCart, RefreshCw, FileText, Loader2, AlertCircle, CheckCircle, Clock, Truck } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { ShoppingCart, RefreshCw, FileText, Loader2, AlertCircle, CheckCircle2, Clock, Truck } from 'lucide-react';
 import { apiCall, API_BASE_URL } from '../config/api';
 import { useAuth } from '../context/AuthContext';
+import { MiraiSelect } from './MiraiSelect';
+
+// Status options: ONLY Processing, Shipped, Delivered. Cancelled removed.
+const STATUS_OPTIONS = [
+  {
+    value: 'processing',
+    label: 'Processing',
+    icon: <Clock className="w-3.5 h-3.5 text-[#D9541E] shrink-0" />,
+  },
+  {
+    value: 'shipped',
+    label: 'Shipped',
+    icon: <Truck className="w-3.5 h-3.5 text-[#D9541E] shrink-0" />,
+  },
+  {
+    value: 'delivered',
+    label: 'Delivered',
+    icon: <CheckCircle2 className="w-3.5 h-3.5 text-white shrink-0" />,
+  },
+];
 
 export const OrderHistoryView = ({ onToast }) => {
   const { user } = useAuth();
@@ -10,9 +31,7 @@ export const OrderHistoryView = ({ onToast }) => {
   const [error, setError] = useState('');
   const [updatingId, setUpdatingId] = useState(null);
 
-  // Group flat transaction rows by order_id — multiple rows can share
-  // one order_id (multi-product carts), so we collapse them into a
-  // single order summary for display.
+  // Group flat transaction rows by order_id
   const groupOrdersById = (rows) => {
     const grouped = {};
     for (const row of rows) {
@@ -66,167 +85,185 @@ export const OrderHistoryView = ({ onToast }) => {
     }
   };
 
-  const getStatusBadge = (status) => {
-    const s = (status || 'processing').toLowerCase();
-    if (s === 'delivered') {
-      return {
-        bg: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-        icon: <CheckCircle className="w-3 h-3 text-emerald-600" />,
-      };
-    }
-    if (s === 'shipped') {
-      return {
-        bg: 'bg-blue-100 text-blue-800 border-blue-200',
-        icon: <Truck className="w-3 h-3 text-blue-600" />,
-      };
-    }
-    // processing (amber)
-    return {
-      bg: 'bg-amber-100 text-amber-800 border-amber-200',
-      icon: <Clock className="w-3 h-3 text-amber-600" />,
-    };
-  };
-
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {/* Header & Refresh */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-bold text-slate-900">Order History</h2>
-          <p className="text-xs text-slate-500">Recent customer transactions and billing logs</p>
+          <h2 className="text-[22px] font-heading font-extrabold text-[#111111]">
+            Order History
+          </h2>
+          <p className="text-[14px] text-[#6B665C] font-ui">
+            Recent customer transactions, live order states, and tax invoice records
+          </p>
         </div>
-        <button
+        <motion.button
           onClick={fetchOrders}
-          className="p-2.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 shadow-sm transition-colors"
+          whileHover={{ scale: 1.03 }}
+          whileTap={{ scale: 0.96 }}
+          className="h-[44px] w-[44px] rounded-full border border-[#111111] bg-white text-[#111111] hover:bg-[#111111] hover:text-[#F3EEE3] flex items-center justify-center transition-colors shadow-sm"
           title="Refresh Orders"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-        </button>
+        </motion.button>
       </div>
 
       {/* Orders Table Container */}
-      <div className="bg-white/80 backdrop-blur-xl border border-white/80 shadow-xl rounded-3xl overflow-hidden">
+      <div className="bg-white rounded-[24px] border border-[#E3DCCB] shadow-[0_12px_40px_rgba(17,17,17,0.06)] overflow-hidden">
         {loading ? (
-          <div className="py-16 flex flex-col items-center justify-center space-y-3">
-            <Loader2 className="w-8 h-8 text-[#f2643a] animate-spin" />
-            <p className="text-xs font-semibold text-slate-400">Loading order records...</p>
+          <div className="py-20 flex flex-col items-center justify-center space-y-3">
+            <Loader2 className="w-8 h-8 text-[#D9541E] animate-spin" />
+            <p className="text-[14px] font-semibold text-[#6B665C] font-ui">
+              Loading order history records...
+            </p>
           </div>
         ) : error ? (
-          <div className="py-12 px-6 text-center space-y-3">
-            <AlertCircle className="w-8 h-8 text-rose-500 mx-auto" />
-            <p className="text-xs font-semibold text-slate-800">{error}</p>
+          <div className="py-16 px-6 text-center space-y-3">
+            <AlertCircle className="w-10 h-10 text-[#D9541E] mx-auto" />
+            <p className="text-[14px] font-semibold text-[#111111]">{error}</p>
             <button
               onClick={fetchOrders}
-              className="px-4 py-2 rounded-full border border-slate-300 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              className="px-5 py-2 rounded-full border border-[#111111] text-[13px] font-semibold text-[#111111] hover:bg-[#111111] hover:text-[#F3EEE3] transition-colors"
             >
               Retry
             </button>
           </div>
         ) : orders.length === 0 ? (
-          <div className="py-16 px-6 text-center space-y-3">
-            <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+          <div className="py-20 px-6 text-center space-y-3">
+            <div className="w-14 h-14 rounded-full bg-[#FAF7F0] border border-[#E3DCCB] text-[#6B665C] flex items-center justify-center mx-auto">
               <ShoppingCart className="w-6 h-6" />
             </div>
-            <h3 className="text-sm font-bold text-slate-800">No orders recorded yet</h3>
-            <p className="text-xs text-slate-500">Generated bills will automatically appear in this history list.</p>
+            <h3 className="text-[17px] font-heading font-extrabold text-[#111111]">
+              No orders recorded yet
+            </h3>
+            <p className="text-[14px] text-[#6B665C] font-ui">
+              Generated bills will automatically appear in this transaction ledger.
+            </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="min-w-[1010px] w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50/80 border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                  <th className="py-3.5 px-6">ORDER ID</th>
-                  <th className="py-3.5 px-4">CUSTOMER NAME</th>
-                  <th className="py-3.5 px-4">DATE & TIME</th>
-                  <th className="py-3.5 px-4">TOTAL PRICE</th>
-                  <th className="py-3.5 px-4">ORDER STATUS</th>
-                  <th className="py-3.5 px-6 text-right">INVOICE</th>
+                <tr className="bg-[#FAF7F0] border-b border-[#E3DCCB] text-[12px] font-bold text-[#6B665C] uppercase tracking-[0.08em] font-ui">
+                  <th className="py-4 px-6 whitespace-nowrap" style={{ width: '190px' }}>
+                    ORDER ID
+                  </th>
+                  <th className="py-4 px-5 whitespace-nowrap" style={{ width: '220px' }}>
+                    CUSTOMER NAME
+                  </th>
+                  <th className="py-4 px-5 whitespace-nowrap" style={{ width: '210px' }}>
+                    DATE & TIME
+                  </th>
+                  <th className="py-4 px-5 whitespace-nowrap" style={{ width: '130px' }}>
+                    TOTAL PRICE
+                  </th>
+                  <th className="py-4 px-5 whitespace-nowrap" style={{ width: '190px' }}>
+                    ORDER STATUS
+                  </th>
+                  <th className="py-4 px-6 text-right whitespace-nowrap" style={{ width: '170px' }}>
+                    INVOICE
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {orders.map((ord) => {
-                  const badge = getStatusBadge(ord.order_status);
-                  const isUpdating = updatingId === ord.order_id;
-                  const formattedDate = ord.order_date
-                    ? new Date(ord.order_date).toLocaleDateString('en-IN', {
-                      year: 'numeric',
-                      month: 'short',
-                      day: 'numeric',
-                    }) + (ord.order_time ? ` ${ord.order_time}` : '')
-                    : '-';
+              <tbody className="divide-y divide-[#EFE9DA] text-[15px] font-ui">
+                <AnimatePresence>
+                  {orders.map((ord, index) => {
+                    const isUpdating = updatingId === ord.order_id;
+                    const formattedDate = ord.order_date
+                      ? new Date(ord.order_date).toLocaleDateString('en-IN', {
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric',
+                        }) + (ord.order_time ? ` ${ord.order_time}` : '')
+                      : '-';
 
-                  return (
-                    <tr key={ord.order_id} className="hover:bg-slate-50/60 transition-colors">
-                      {/* Order ID */}
-                      <td className="py-4 px-6 font-mono font-bold text-slate-900">
-                        {ord.order_id}
-                        {ord.item_count > 1 && (
-                          <span className="block text-[10px] text-slate-400 font-normal">
-                            {ord.item_count} items
-                          </span>
-                        )}
-                      </td>
+                    const currentStatus = (ord.order_status || 'processing').toLowerCase();
 
-                      {/* Customer Name */}
-                      <td className="py-4 px-4 font-semibold text-slate-800">
-                        {ord.customer_name || 'Walk-in Customer'}
-                        {ord.customer_phone && (
-                          <span className="block text-[10px] text-slate-400 font-normal">
-                            {ord.customer_phone}
-                          </span>
-                        )}
-                      </td>
+                    // Stagger only first 15 rows
+                    const staggerDelay = index < 15 ? index * 0.025 : 0;
 
-                      {/* Date & Time */}
-                      <td className="py-4 px-4 text-slate-500">
-                        {formattedDate}
-                      </td>
+                    return (
+                      <motion.tr
+                        key={ord.order_id}
+                        layout
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -8 }}
+                        transition={{
+                          duration: 0.3,
+                          delay: staggerDelay,
+                          ease: [0.22, 1, 0.36, 1],
+                        }}
+                        className="hover:bg-[#FAF7F0] transition-colors"
+                      >
+                        {/* Order ID in Inter tabular numbers */}
+                        <td className="py-4.5 px-6 font-semibold text-[#111111] tabular-nums whitespace-nowrap">
+                          <div>{ord.order_id}</div>
+                          {ord.item_count > 1 && (
+                            <span className="block text-[12px] text-[#6B665C] font-normal">
+                              {ord.item_count} items
+                            </span>
+                          )}
+                        </td>
 
-                      {/* Total Price */}
-                      <td className="py-4 px-4 font-bold text-slate-900">
-                        ₹{Number(ord.total_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                      </td>
+                        {/* Customer Name */}
+                        <td className="py-4.5 px-5 font-semibold text-[#111111] whitespace-nowrap">
+                          <div>{ord.customer_name || 'Walk-in Customer'}</div>
+                          {ord.customer_phone && (
+                            <span className="block text-[12px] text-[#6B665C] font-normal tabular-nums">
+                              {ord.customer_phone}
+                            </span>
+                          )}
+                        </td>
 
-                      {/* Order Status Pill + Editable Dropdown */}
-                      <td className="py-4 px-4">
-                        <div className="flex items-center gap-2">
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold ${badge.bg}`}>
-                            {badge.icon}
-                            <span className="capitalize">{ord.order_status || 'processing'}</span>
-                          </span>
+                        {/* Date & Time on ONE line */}
+                        <td className="py-4.5 px-5 text-[#6B665C] tabular-nums whitespace-nowrap">
+                          {formattedDate}
+                        </td>
 
-                          <select
-                            value={(ord.order_status || 'processing').toLowerCase()}
-                            disabled={isUpdating}
+                        {/* Total Price */}
+                        <td className="py-4.5 px-5 font-bold text-[#111111] tabular-nums whitespace-nowrap">
+                          ₹{Number(ord.total_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+
+                        {/* Order Status: Single Pill Variant MiraiSelect */}
+                        <td className="py-4.5 px-5 whitespace-nowrap">
+                          <MiraiSelect
+                            variant="pill"
+                            value={currentStatus}
+                            loading={isUpdating}
+                            disabled={isUpdating || currentStatus === 'cancelled'}
                             onChange={(e) => handleStatusChange(ord.order_id, e.target.value)}
-                            className="text-[10px] py-0.5 px-2 bg-slate-100 border border-slate-200 rounded-lg text-slate-700 focus:outline-none cursor-pointer"
-                          >
-                            <option value="processing">processing</option>
-                            <option value="shipped">shipped</option>
-                            <option value="delivered">delivered</option>
-                          </select>
-                        </div>
-                      </td>
+                            options={STATUS_OPTIONS}
+                          />
+                        </td>
 
-                      {/* Invoice Button */}
-                      <td className="py-4 px-6 text-right">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const businessName = user?.business_name || '';
-                            const businessPhone = user?.phone_number || '';
-                            const invoiceUrl = `${API_BASE_URL}/billing/${ord.order_id}/invoice?business_name=${encodeURIComponent(businessName)}&business_phone=${encodeURIComponent(businessPhone)}`;
-                            window.open(invoiceUrl, '_blank');
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-semibold text-xs transition-colors shadow-sm"
-                        >
-                          <FileText className="w-3.5 h-3.5 text-orange-500" />
-                          <span>View Invoice</span>
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
+                        {/* Invoice Button (Never wraps, min-width 150px, height 44px, icon + label on ONE line) */}
+                        <td className="py-4.5 px-6 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const businessName = user?.business_name || '';
+                              const businessPhone = user?.phone_number || '';
+                              const invoiceUrl = `${API_BASE_URL}/billing/${ord.order_id}/invoice?business_name=${encodeURIComponent(businessName)}&business_phone=${encodeURIComponent(businessPhone)}`;
+                              window.open(invoiceUrl, '_blank');
+                            }}
+                            style={{
+                              whiteSpace: 'nowrap',
+                              minWidth: '150px',
+                              height: '44px',
+                              padding: '0 18px',
+                            }}
+                            className="inline-flex items-center justify-center gap-2 rounded-full border border-[#111111] bg-white hover:bg-[#111111] hover:text-[#F3EEE3] text-[#111111] font-semibold text-[13.5px] transition-colors shadow-sm cursor-pointer"
+                          >
+                            <FileText className="w-4 h-4 text-[#D9541E] shrink-0" />
+                            <span className="whitespace-nowrap">View Invoice</span>
+                          </button>
+                        </td>
+                      </motion.tr>
+                    );
+                  })}
+                </AnimatePresence>
               </tbody>
             </table>
           </div>

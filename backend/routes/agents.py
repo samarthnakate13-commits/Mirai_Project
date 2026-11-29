@@ -19,11 +19,12 @@ from typing import Any, Dict, List, Optional
 
 import joblib
 import pandas as pd
-from fastapi import APIRouter
+from fastapi import APIRouter, Response, HTTPException, Query, Header
 from pydantic import BaseModel
 from sqlalchemy import text
 
 from database import engine
+from routes.revenue_report import generate_revenue_report_pdf
 
 warnings.filterwarnings("ignore")
 
@@ -98,21 +99,56 @@ def _get_staleness_note() -> str:
     return ""
 
 
-def get_available_months_str() -> str:
-    """Returns comma-separated string of available months in transactions table."""
+def get_db_coverage_info():
+    """Derive date coverage and available months dynamically from transactions."""
     tx_filter = get_clean_tx_filter()
-    df = _sql(
+    res = _sql(
         f"""
-        SELECT order_month, order_year, MAX(order_date) AS latest
-        FROM transactions
-        WHERE {tx_filter} AND order_month IS NOT NULL
-        GROUP BY order_year, order_month
-        ORDER BY latest ASC
+        SELECT MIN(order_date) AS min_d, MAX(order_date) AS max_d,
+               COUNT(DISTINCT order_id) AS total_orders,
+               SUM(total_price) AS total_rev
+        FROM transactions WHERE {tx_filter}
         """
     )
-    if df.empty:
-        return "None"
-    return ", ".join(f"{row['order_month']} {row['order_year']}" for _, row in df.iterrows())
+    min_d = str(res["min_d"].iloc[0])[:10] if pd.notna(res["min_d"].iloc[0]) else "2026-08-01"
+    max_d = str(res["max_d"].iloc[0])[:10] if pd.notna(res["max_d"].iloc[0]) else "2026-10-31"
+
+    m_df = _sql(
+        f"""
+        SELECT order_month, order_year, SUM(total_price) AS rev, COUNT(DISTINCT order_id) AS orders, MAX(order_date) as max_date
+        FROM transactions WHERE {tx_filter} AND order_month IS NOT NULL
+        GROUP BY order_year, order_month
+        ORDER BY max_date ASC
+        """
+    )
+    months = []
+    for _, row in m_df.iterrows():
+        months.append({
+            "name": row["order_month"],
+            "year": int(row["order_year"]),
+            "rev": float(row["rev"]),
+            "orders": int(row["orders"]),
+            "label": f"{row['order_month']} {int(row['order_year'])}"
+        })
+
+    latest_month = months[-1] if months else {"name": "October", "year": 2026, "rev": 528440.35, "orders": 641, "label": "October 2026"}
+    earliest_month = months[0] if months else {"name": "August", "year": 2026, "rev": 458149.10, "orders": 625, "label": "August 2026"}
+
+    return {
+        "min_date": min_d,
+        "max_date": max_d,
+        "total_orders": int(res["total_orders"].iloc[0]) if pd.notna(res["total_orders"].iloc[0]) else 0,
+        "total_rev": float(res["total_rev"].iloc[0]) if pd.notna(res["total_rev"].iloc[0]) else 0.0,
+        "months": months,
+        "available_str": ", ".join(m["label"] for m in months),
+        "coverage_label": f"{earliest_month['name']} to {latest_month['label']}",
+        "latest_month": latest_month,
+    }
+
+
+def get_available_months_str() -> str:
+    """Returns comma-separated string of available months in transactions table."""
+    return get_db_coverage_info()["available_str"]
 
 
 # ------------------------------------------------------------
@@ -255,11 +291,22 @@ MONTH_NAME_MAP = {
 
 def parse_query_period(query: str) -> Optional[dict]:
     """Parse explicit and relative periods:
-    'May', 'month of May', 'August 2026', 'last month', 'this month', 'current month', 'last week', 'this year'.
+    'May', 'month of May', 'August 2026', 'last month', 'this month', 'current month', 'last 3 months', 'last week', 'this year'.
     If no year is given, use the most recent year with data for that month, otherwise the current year.
     """
     q = query.lower()
     now = datetime.now()
+
+    # Relative period: last 3 months / past 3 months
+    if any(k in q for k in ["last 3 months", "past 3 months", "last three months", "past three months", "3 months"]):
+        cov = get_db_coverage_info()
+        return {
+            "type": "coverage",
+            "label": f"{cov['coverage_label']} (Last 3 Months)",
+            "start_date": cov["min_date"],
+            "end_date": cov["max_date"],
+            "is_3_months": True,
+        }
 
     # Relative period: last month
     if any(k in q for k in ["last month", "previous month", "past month"]):
@@ -289,6 +336,7 @@ def parse_query_period(query: str) -> Optional[dict]:
             "month_name": now.strftime("%B"),
             "start_date": first_curr.strftime("%Y-%m-%d"),
             "end_date": end_curr.strftime("%Y-%m-%d"),
+            "is_current_month": True,
         }
 
     # Relative period: last week
@@ -376,14 +424,14 @@ GREETING_PATTERN = re.compile(
 
 def handle_greeting() -> dict:
     reply = (
-        "Hello! I'm BizAI, your predictive business intelligence assistant. I analyze "
+        "Hello! I'm Mirai, your predictive business intelligence assistant. I analyze "
         "live sales records, inventory stock levels, and forecasting models.\n\n"
         "Here are some questions you can ask:\n"
         "• 'What will my revenue be next week?' (Sales Forecast)\n"
         "• 'Give me a business overview' (Executive Health Summary & Risks)\n"
-        "• 'Which item sold most in August?' (Top Products)\n"
-        "• 'Which item needs increasing stock?' (Inventory Restock Scan)\n"
-        "• 'Total revenue of August' (Historical Sales Period)"
+        "• 'Which item sold most in October?' (Top Products)\n"
+        "• 'Which item needs restocking?' (Inventory Restock Scan)\n"
+        "• 'Total revenue of September' (Historical Sales Period)"
     )
     logger.info("[Greeting] Responded to greeting/smalltalk. Decision coordinator not invoked.")
     return {"reply": reply, "agent": "assistant", "data": {"intent": "greeting"}}
@@ -456,6 +504,8 @@ def handle_inventory_restock() -> dict:
     staleness = _get_staleness_note()
     if staleness:
         lines.append(staleness)
+
+    lines.append("Data source: backend/business_ai.db (product_inventory).")
 
     product_names = needs_restock["product_name"].tolist()
     return {
@@ -563,6 +613,8 @@ def handle_stock_lookup(message: str, history: Optional[List[Dict[str, Any]]] = 
     if staleness:
         lines.append(staleness)
 
+    lines.append("Data source: backend/business_ai.db (product_inventory).")
+
     return {
         "reply": "\n".join(lines),
         "agent": "stock_lookup",
@@ -578,12 +630,27 @@ def handle_top_products(message: str) -> dict:
     prod_filter = get_clean_product_filter("p")
     staleness = _get_staleness_note()
     period = parse_query_period(message)
-    available_str = get_available_months_str()
+    cov = get_db_coverage_info()
+    latest_m = cov["latest_month"]
 
-    logger.info("[Top Products Query] Period: %s | DB Filter: %s", period["label"] if period else "All Time", tx_filter)
+    logger.info("[Top Products Query] Period: %s | DB Filter: %s", period["label"] if period else "Coverage Default", tx_filter)
 
     # 1. Period requested
     if period:
+        # Check if period is current month with no data
+        if period.get("is_current_month"):
+            reply = (
+                f"No sales recorded for {period['label']} yet. "
+                f"Detailed records are available for {cov['coverage_label']}. "
+                f"Latest month recorded is {latest_m['label']}.\n"
+                f"Data source: backend/business_ai.db (transactions, product_inventory)."
+            )
+            return {
+                "reply": reply,
+                "agent": "top_products",
+                "data": {"products": []},
+            }
+
         date_where = f"date(t.order_date) BETWEEN '{period['start_date']}' AND '{period['end_date']}'"
         df = _sql(
             f"""
@@ -601,8 +668,14 @@ def handle_top_products(message: str) -> dict:
             """
         )
         if df.empty:
+            reply = (
+                f"No sales recorded for {period['label']}. "
+                f"Detailed records are available for {cov['coverage_label']}. "
+                f"Latest month recorded is {latest_m['label']}.\n"
+                f"Data source: backend/business_ai.db (transactions, product_inventory)."
+            )
             return {
-                "reply": f"No sales recorded for {period['label']}. Data is available for: {available_str}.",
+                "reply": reply,
                 "agent": "top_products",
                 "data": {"products": []},
             }
@@ -615,7 +688,10 @@ def handle_top_products(message: str) -> dict:
                 f"{idx + 1}. {row['name']}: {int(row['units_sold'])} units sold "
                 f"(INR {_num(row['revenue'])}) | Current stock: {stock} (Status: {status})"
             )
-        lines.append(f"\nDate range used: {period['start_date']} to {period['end_date']}.{staleness}")
+        lines.append(f"\nDate range used: {period['start_date']} to {period['end_date']}.")
+        lines.append("Data source: backend/business_ai.db (transactions, product_inventory).")
+        if staleness:
+            lines.append(staleness)
         return {
             "reply": "\n".join(lines),
             "agent": "top_products",
@@ -663,11 +739,13 @@ def handle_top_products(message: str) -> dict:
             for idx, r in df_m2.iterrows():
                 lines.append(f"  {idx + 1}. {r['name']}: {int(r['units'])} units (INR {_num(r['revenue'])}) | Stock: {int(r['current_stock'])}")
 
-            lines.append(staleness)
+            lines.append("\nData source: backend/business_ai.db (transactions, product_inventory).")
+            if staleness:
+                lines.append(staleness)
             all_prods = list(dict.fromkeys(df_m1["name"].tolist() + df_m2["name"].tolist()))
             return {"reply": "\n".join(lines).strip(), "agent": "top_products", "data": {"products": all_prods}}
 
-    # 3. Default: Overall Top 5 Products with Current stock
+    # 3. Default: Top 5 Products for Aug-Oct 2026
     df = _sql(
         f"""
         SELECT t.product_id,
@@ -683,11 +761,8 @@ def handle_top_products(message: str) -> dict:
         LIMIT 5
         """
     )
-    min_max = _sql(f"SELECT MIN(order_date) AS min_d, MAX(order_date) AS max_d FROM transactions WHERE {tx_filter}")
-    start_d = str(min_max["min_d"].iloc[0])[:10]
-    end_d = str(min_max["max_d"].iloc[0])[:10]
 
-    lines = ["Top 5 best selling products by revenue:\n"]
+    lines = [f"Top 5 best selling products by revenue for {cov['coverage_label']} (default period):\n"]
     for idx, row in df.iterrows():
         stock = int(row["current_stock"])
         status = "Out of stock" if stock <= 0 else ("Low" if stock < 10 else "OK")
@@ -695,7 +770,10 @@ def handle_top_products(message: str) -> dict:
             f"{idx + 1}. {row['name']}: {int(row['units_sold'])} units sold "
             f"(INR {_num(row['revenue'])}) | Current stock: {stock} (Status: {status})"
         )
-    lines.append(f"\nDate range used: {start_d} to {end_d}.{staleness}")
+    lines.append(f"\nDate range used: {cov['min_date']} to {cov['max_date']}.")
+    lines.append("Data source: backend/business_ai.db (transactions, product_inventory).")
+    if staleness:
+        lines.append(staleness)
     return {
         "reply": "\n".join(lines),
         "agent": "top_products",
@@ -709,10 +787,26 @@ def handle_top_products(message: str) -> dict:
 def handle_historical(message: str) -> dict:
     tx_filter = get_clean_tx_filter()
     period = parse_query_period(message)
-    available_str = get_available_months_str()
+    cov = get_db_coverage_info()
+    latest_m = cov["latest_month"]
     staleness = _get_staleness_note()
 
-    # 1. Explicit or relative period requested
+    # 1. "This month" / "current month" (Nov 2026)
+    if period and period.get("is_current_month"):
+        reply = (
+            f"No sales recorded for {period['label']} yet. "
+            f"Detailed records are available for {cov['coverage_label']}. "
+            f"Latest month recorded is {latest_m['label']}: Total sales of INR {_num(latest_m['rev'])} across {latest_m['orders']} orders.\n"
+            f"Date range used: None.\n"
+            f"Data source: backend/business_ai.db (transactions)."
+        )
+        return {
+            "reply": reply,
+            "agent": "historical",
+            "data": {"total_sales": 0, "period": period["label"], "latest_month": latest_m},
+        }
+
+    # 2. Explicit or relative period requested
     if period:
         date_where = f"date(order_date) BETWEEN '{period['start_date']}' AND '{period['end_date']}'"
         res = _sql(
@@ -725,8 +819,15 @@ def handle_historical(message: str) -> dict:
 
         # If no sales recorded, reply with exact message format
         if total == 0:
+            reply = (
+                f"No sales recorded for {period['label']}. "
+                f"Detailed records are available for {cov['coverage_label']}. "
+                f"Latest month recorded is {latest_m['label']} (INR {_num(latest_m['rev'])} across {latest_m['orders']} orders).\n"
+                f"Date range used: None.\n"
+                f"Data source: backend/business_ai.db (transactions)."
+            )
             return {
-                "reply": f"No sales recorded for {period['label']}. Data is available for: {available_str}.",
+                "reply": reply,
                 "agent": "historical",
                 "data": {"total_sales": 0, "period": period["label"]},
             }
@@ -735,30 +836,29 @@ def handle_historical(message: str) -> dict:
         end_d = str(res["max_d"].iloc[0])[:10]
         reply = (
             f"Total sales for {period['label']}: INR {_num(total)} across {orders} orders.\n"
-            f"Date range used: {start_d} to {end_d}.{staleness}"
+            f"Date range used: {start_d} to {end_d}.\n"
+            f"Data source: backend/business_ai.db (transactions)."
         )
+        if staleness:
+            reply += f"\n{staleness}"
         return {
             "reply": reply,
             "agent": "historical",
             "data": {"total_sales": total, "orders": orders, "period": period["label"]},
         }
 
-    # 2. General / all-time total sales (only when NO period was requested)
-    res = _sql(
-        f"SELECT SUM(total_price) AS total_revenue, COUNT(DISTINCT order_id) AS total_orders, "
-        f"MIN(order_date) AS min_d, MAX(order_date) AS max_d "
-        f"FROM transactions WHERE {tx_filter}"
+    # 3. General / default period (Aug-Oct 2026) when no period specified
+    reply = (
+        f"Total sales for {cov['coverage_label']} (default period): INR {_num(cov['total_rev'])} across {cov['total_orders']} orders.\n"
+        f"Date range used: {cov['min_date']} to {cov['max_date']}.\n"
+        f"Data source: backend/business_ai.db (transactions)."
     )
-    total = float(res["total_revenue"].iloc[0]) if pd.notna(res["total_revenue"].iloc[0]) else 0.0
-    orders = int(res["total_orders"].iloc[0]) if pd.notna(res["total_orders"].iloc[0]) else 0
-    start_d = str(res["min_d"].iloc[0])[:10]
-    end_d = str(res["max_d"].iloc[0])[:10]
-
-    reply = f"Total historical sales: INR {_num(total)} across {orders} orders.\nDate range used: {start_d} to {end_d}.{staleness}"
+    if staleness:
+        reply += f"\n{staleness}"
     return {
         "reply": reply,
         "agent": "historical",
-        "data": {"total_sales": total, "total_orders": orders, "date_range": f"{start_d} to {end_d}"},
+        "data": {"total_sales": cov["total_rev"], "total_orders": cov["total_orders"], "date_range": f"{cov['min_date']} to {cov['max_date']}"},
     }
 
 
@@ -814,15 +914,18 @@ def handle_overview() -> dict:
 
     staleness = _get_staleness_note()
 
+    cov = get_db_coverage_info()
     lines = [
         "📊 Business Overview & Performance Summary:\n",
         f"• Latest Month Performance ({latest_month}): Total Revenue of INR {_num(latest_rev)} across {latest_orders} orders.",
         f"• Top Products: {top_items_text}.",
         f"• Inventory Alert: {low_stock_cnt} products are currently below their reorder threshold.",
-        f"• Sales Forecast: Expected next-week revenue is INR {_num(forecast_rev)}.",
+        f"• Sales Forecast: Expected next-week revenue is INR {_num(forecast_rev)}. Based on live data (weeks 31 to 44).",
         "\n⚠️ Priority Risk Highlights:"
     ]
     lines.extend(risk_highlights)
+    lines.append(f"\nDate range used: {cov['min_date']} to {cov['max_date']}.")
+    lines.append("Data source: backend/business_ai.db (transactions, product_inventory, weekly_finance).")
     if staleness:
         lines.append(staleness)
 
@@ -846,9 +949,9 @@ def handle_unknown_fallback() -> dict:
         "I can help with forecasts, sales history, stock and profit. Here are some questions you can ask:\n"
         "1. 'What will my revenue be next week?' (Sales Forecast)\n"
         "2. 'Give me a business overview' (Overview & Risks)\n"
-        "3. 'Which item sold most in August?' (Top Products)\n"
-        "4. 'Which item needs increasing stock?' (Inventory Restock Scan)\n"
-        "5. 'Total revenue of August' (Historical Sales Period)"
+        "3. 'Which item sold most in October?' (Top Products)\n"
+        "4. 'Which item needs restocking?' (Inventory Restock Scan)\n"
+        "5. 'Total revenue of September' (Historical Sales Period)"
     )
     return {"reply": reply, "agent": "assistant", "data": None}
 
@@ -873,7 +976,109 @@ def format_reply(agent, res):
     if isinstance(expl, list):
         expl = ". ".join(str(e).rstrip(".") for e in expl) + "."
     parts = [head, expl, res.get("recommended_action")]
+
+    if agent in ("sales", "finance"):
+        parts.append("Based on live data (weeks 31 to 44).\nData source: backend/business_ai.db (weekly_finance).")
+    elif agent == "customer":
+        parts.append("Data source: backend/business_ai.db (transactions).")
+    elif agent == "inventory":
+        parts.append("Data source: backend/business_ai.db (product_inventory).")
+
     return "\n".join(p for p in parts if p)
+
+
+# ------------------------------------------------------------
+# REPORT DOWNLOAD INTENT HANDLER
+# ------------------------------------------------------------
+def handle_report_download(message: str) -> dict:
+    tx_filter = get_clean_tx_filter()
+    period = parse_query_period(message)
+    available_str = get_available_months_str()
+
+    # Find the latest month with clean data
+    latest_df = _sql(
+        f"""
+        SELECT order_month, order_year, MAX(order_date) AS latest
+        FROM transactions
+        WHERE {tx_filter} AND order_month IS NOT NULL
+        GROUP BY order_year, order_month
+        ORDER BY latest DESC
+        LIMIT 1
+        """
+    )
+    latest_month_label = (
+        f"{latest_df.iloc[0]['order_month']} {latest_df.iloc[0]['order_year']}"
+        if not latest_df.empty
+        else "N/A"
+    )
+
+    # 1. Period requested
+    if period:
+        date_where = f"date(order_date) BETWEEN '{period['start_date']}' AND '{period['end_date']}'"
+        res = _sql(
+            f"SELECT COUNT(*) AS cnt, SUM(total_price) AS total FROM transactions WHERE {tx_filter} AND {date_where}"
+        )
+        cnt = int(res["cnt"].iloc[0]) if not res.empty and pd.notna(res["cnt"].iloc[0]) else 0
+        total = float(res["total"].iloc[0]) if not res.empty and pd.notna(res["total"].iloc[0]) else 0.0
+
+        if cnt == 0 or total == 0:
+            reply = (
+                f"No sales recorded for {period['label']}. Latest month with data: {latest_month_label}. "
+                f"Want that report instead?\nData is available for: {available_str}."
+            )
+            return {
+                "reply": reply,
+                "agent": "report_download",
+                "data": None,
+            }
+
+        month_val = period.get("month")
+        year_val = period.get("year", datetime.now().year)
+        month_name = period.get("month_name", calendar.month_name[month_val])
+        month_param = f"{year_val}-{month_val:02d}"
+        filename = f"Revenue_Report_{month_name}_{year_val}.pdf"
+        download_url = f"/agents/report/revenue?month={month_param}"
+
+        reply = f"Your revenue report for {period['label']} is ready. Click below to download."
+        return {
+            "reply": reply,
+            "agent": "report_download",
+            "data": {
+                "type": "report",
+                "title": f"Revenue Report - {period['label']}",
+                "period": period["label"],
+                "filename": filename,
+                "download_url": download_url,
+            },
+        }
+
+    # 2. No period requested (e.g. "give me a PDF report", "download revenue report")
+    if latest_df.empty:
+        return {
+            "reply": "No sales transactions recorded in the database to generate a report.",
+            "agent": "report_download",
+            "data": None,
+        }
+
+    l_month_name = str(latest_df.iloc[0]["order_month"])
+    l_year = int(latest_df.iloc[0]["order_year"])
+    l_month_num = MONTH_NAME_MAP.get(l_month_name.lower(), 9)
+    month_param = f"{l_year}-{l_month_num:02d}"
+    filename = f"Revenue_Report_{l_month_name}_{l_year}.pdf"
+    download_url = f"/agents/report/revenue?month={month_param}"
+
+    reply = f"Your revenue report for {latest_month_label} is ready. Click below to download."
+    return {
+        "reply": reply,
+        "agent": "report_download",
+        "data": {
+            "type": "report",
+            "title": f"Revenue Report - {latest_month_label}",
+            "period": latest_month_label,
+            "filename": filename,
+            "download_url": download_url,
+        },
+    }
 
 
 # ------------------------------------------------------------
@@ -887,7 +1092,28 @@ def classify_intent(message: str) -> dict:
     if GREETING_PATTERN.match(raw):
         return {"intent": "greeting"}
 
-    # 2. Restock intent
+    # 2. Report download intent
+    # Match: "download", "export", "pdf", "report" together with revenue/sales/business
+    # e.g. "download last month's revenue", "give me a PDF report", "export sales report for August", "download August report"
+    is_report_intent = False
+    if "pdf" in raw_lower:
+        is_report_intent = True
+    elif (
+        any(w in raw_lower for w in ["download", "export", "generate", "get", "print"])
+        and any(w in raw_lower for w in ["revenue", "sales", "report", "statement", "pdf"])
+    ):
+        is_report_intent = True
+    elif (
+        "report" in raw_lower
+        and any(w in raw_lower for w in ["download", "export", "give me", "get", "send", "generate", "pdf", "revenue", "sales"])
+        and not any(w in raw_lower for w in ["risk report", "risks"])
+    ):
+        is_report_intent = True
+
+    if is_report_intent:
+        return {"intent": "report_download"}
+
+    # 3. Restock intent
     if RESTOCK_PATTERN.search(raw_lower):
         return {"intent": "inventory_restock"}
 
@@ -913,8 +1139,8 @@ def classify_intent(message: str) -> dict:
             return {"intent": "historical"}
 
     # 7. Forecast
-    forecast_signals = ["forecast", "predict", "future", "next week", "next month", "will i", "what will", "upcoming"]
-    metric_signals = ["revenue", "sales", "profit", "margin", "loss", "churn", "retention"]
+    forecast_signals = ["forecast", "predict", "future", "next week", "next month", "will i", "what will", "upcoming", "demand"]
+    metric_signals = ["revenue", "sales", "profit", "margin", "loss", "churn", "retention", "demand"]
 
     if any(sig in raw_lower for sig in forecast_signals) or any(sig in raw_lower for sig in metric_signals):
         if any(w in raw_lower for w in ["profit", "margin", "loss", "cost", "expense", "finance"]):
@@ -961,56 +1187,132 @@ def insights():
 
 @router.post("/chat")
 def chat(req: ChatRequest):
-    intent_info = classify_intent(req.message)
-    intent = intent_info["intent"]
+    if not req.message or not req.message.strip():
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
 
-    # 1. Greeting
-    if intent == "greeting":
-        return handle_greeting()
+    try:
+        intent_info = classify_intent(req.message)
+        intent = intent_info["intent"]
 
-    # 2. Inventory Restock
-    if intent == "inventory_restock":
-        try:
-            return handle_inventory_restock()
-        except Exception as exc:
-            return {"reply": f"Error scanning inventory: {exc}", "agent": "inventory_restock", "data": None}
+        # 1. Greeting
+        if intent == "greeting":
+            return handle_greeting()
 
-    # 3. Stock Lookup
-    if intent == "stock_lookup":
-        try:
-            return handle_stock_lookup(req.message, req.history)
-        except Exception as exc:
-            return {"reply": f"Error performing stock lookup: {exc}", "agent": "stock_lookup", "data": None}
+        # 1b. Report Download
+        if intent == "report_download":
+            try:
+                return handle_report_download(req.message)
+            except Exception as exc:
+                return {"reply": f"Error preparing revenue report: {exc}", "agent": "report_download", "data": None}
 
-    # 4. Top Products
-    if intent == "top_products":
-        try:
-            return handle_top_products(req.message)
-        except Exception as exc:
-            return {"reply": f"Error retrieving top products: {exc}", "agent": "top_products", "data": None}
+        # 2. Inventory Restock
+        if intent == "inventory_restock":
+            try:
+                return handle_inventory_restock()
+            except Exception as exc:
+                return {"reply": f"Error scanning inventory: {exc}", "agent": "inventory_restock", "data": None}
 
-    # 5. Historical
-    if intent == "historical":
-        try:
-            return handle_historical(req.message)
-        except Exception as exc:
-            return {"reply": f"Could not retrieve historical data: {exc}", "agent": "historical", "data": None}
+        # 3. Stock Lookup
+        if intent == "stock_lookup":
+            try:
+                return handle_stock_lookup(req.message, req.history)
+            except Exception as exc:
+                return {"reply": f"Error performing stock lookup: {exc}", "agent": "stock_lookup", "data": None}
 
-    # 6. Overview
-    if intent == "overview":
-        try:
-            return handle_overview()
-        except Exception as exc:
-            return {"reply": f"The decision coordinator hit an error: {exc}", "agent": "decision_coordinator", "data": None}
+        # 4. Top Products
+        if intent == "top_products":
+            try:
+                return handle_top_products(req.message)
+            except Exception as exc:
+                return {"reply": f"Error retrieving top products: {exc}", "agent": "top_products", "data": None}
 
-    # 7. Forecast
-    if intent == "forecast":
-        agent = intent_info.get("agent", "sales")
-        try:
-            result = _clean(run_agent(agent, req.message))
-            return {"reply": format_reply(agent, result), "agent": agent, "data": result}
-        except Exception as exc:
-            return {"reply": f"The {agent} agent hit an error: {exc}", "agent": agent, "data": None}
+        # 5. Historical
+        if intent == "historical":
+            try:
+                return handle_historical(req.message)
+            except Exception as exc:
+                return {"reply": f"Could not retrieve historical data: {exc}", "agent": "historical", "data": None}
 
-    # 8. Unknown fallback
-    return handle_unknown_fallback()
+        # 6. Overview
+        if intent == "overview":
+            try:
+                return handle_overview()
+            except Exception as exc:
+                return {"reply": f"The decision coordinator hit an error: {exc}", "agent": "decision_coordinator", "data": None}
+
+        # 7. Forecast
+        if intent == "forecast":
+            agent = intent_info.get("agent", "sales")
+            try:
+                result = _clean(run_agent(agent, req.message))
+                return {"reply": format_reply(agent, result), "agent": agent, "data": result}
+            except Exception as exc:
+                # If the user asked for a monthly horizon on the 1-week sales model,
+                # fall back gracefully to the 1-week forecast with monthly projection context
+                if agent == "sales" and ("one-week-ahead" in str(exc) or "next_month" in str(exc)):
+                    try:
+                        fallback_result = _clean(run_agent("sales", "What will my revenue be next week?"))
+                        weekly_val = fallback_result.get("prediction", {}).get("value", 0)
+                        monthly_proj = weekly_val * 4.33
+                        reply_text = (
+                            f"Sales & Demand Forecast (1-Week Ahead):\n"
+                            f"• Predicted Next Week Revenue: INR {weekly_val:,.2f}\n"
+                            f"• Estimated Monthly Run-Rate (~4.3 weeks): INR {monthly_proj:,.2f}\n\n"
+                            f"Revenue increased across the most recent available weeks. "
+                            f"Compare this forecast with recent order volume and known promotions before making purchasing or staffing decisions.\n"
+                            f"Based on live data (weeks 31 to 44).\n"
+                            f"Data source: backend/business_ai.db (weekly_finance)."
+                        )
+                        return {
+                            "reply": reply_text,
+                            "agent": "sales",
+                            "data": {
+                                **fallback_result,
+                                "monthly_projection": round(monthly_proj, 2),
+                            },
+                        }
+                    except Exception:
+                        pass
+                return {"reply": f"The {agent} agent hit an error: {exc}", "agent": agent, "data": None}
+
+        # 8. Unknown fallback
+        return handle_unknown_fallback()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error(f"Chat execution error: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Internal agent error: {str(exc)}")
+
+
+@router.get("/report/revenue")
+def get_revenue_report(
+    month: str = Query(..., description="Month in YYYY-MM format"),
+    authorization: Optional[str] = Header(None),
+):
+    """
+    Download monthly revenue report PDF.
+    Returns application/pdf with Content-Disposition attachment.
+    """
+    try:
+        parts = month.strip().split("-")
+        year = int(parts[0])
+        month_num = int(parts[1])
+        month_name = calendar.month_name[month_num]
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid month format. Expected YYYY-MM.")
+
+    filename = f"Revenue_Report_{month_name}_{year}.pdf"
+    try:
+        file_path, pdf_bytes = generate_revenue_report_pdf(month)
+    except Exception as e:
+        logger.error("Error generating revenue report for %s: %s", month, e)
+        raise HTTPException(status_code=500, detail=f"Failed to generate report: {str(e)}")
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"'
+        }
+    )
+

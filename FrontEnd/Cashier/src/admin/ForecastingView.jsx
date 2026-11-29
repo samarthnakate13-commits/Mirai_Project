@@ -1,21 +1,104 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { Sparkles, Plus, Send, Mic, ArrowUpRight, Cpu, Sun, Moon, RotateCcw } from 'lucide-react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Sparkles,
+  Send,
+  Mic,
+  ArrowUpRight,
+  Sun,
+  Moon,
+  RotateCcw,
+  FileText,
+  Download,
+  Loader2,
+  Calendar,
+  AlertCircle,
+  Square,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useForecastingChat } from '../context/ForecastingChatContext';
-import { apiCall } from '../config/api';
+import { useSpeechInput } from '../hooks/useSpeechInput';
+import { apiCall, API_BASE_URL } from '../config/api';
+import miraiCrest from '../assets/logo-crest.png';
+
+const THINKING_STEPS = [
+  'Reading your sales data…',
+  'Analysing trends…',
+  'Checking inventory & finance…',
+  'Preparing your answer…',
+];
 
 export const ForecastingView = () => {
   const { user } = useAuth();
-  const { messages, setMessages, loading, setLoading, query, setQuery, clearChat } = useForecastingChat();
+  const { messages, setMessages, loading, setLoading, query, setQuery, clearChat } =
+    useForecastingChat();
+  const [streaming, setStreaming] = useState(false);
+  const [thinkingStep, setThinkingStep] = useState(0);
+  const [downloadingUrl, setDownloadingUrl] = useState(null);
+  const [downloadError, setDownloadError] = useState(null);
   const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('forecasting_theme') || 'dark';
+    return localStorage.getItem('forecasting_theme') || 'light';
   });
+
+  const scrollContainerRef = useRef(null);
   const endRef = useRef(null);
+  const textareaRef = useRef(null);
+  const isAutoScrollEnabled = useRef(true);
+  const timeoutRef = useRef(null);
+  const stopStreamingRef = useRef(false);
+
+  // Web Speech API hook
+  const {
+    isListening,
+    isSupported: isSpeechSupported,
+    error: speechError,
+    toggleListening,
+    stopListening,
+  } = useSpeechInput({
+    onTranscript: (newText) => {
+      setQuery(newText);
+    },
+    onEnd: () => {
+      setTimeout(() => {
+        textareaRef.current?.focus();
+      }, 50);
+    },
+  });
+
+  // Rotate thinking status messages while loading
+  useEffect(() => {
+    if (!loading) return;
+    setThinkingStep(0);
+    const interval = setInterval(() => {
+      setThinkingStep((prev) => (prev + 1) % THINKING_STEPS.length);
+    }, 1200);
+    return () => clearInterval(interval);
+  }, [loading]);
+
+  // Clean up timeouts on unmount
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    };
+  }, []);
+
+  const scrollToBottom = useCallback(() => {
+    if (isAutoScrollEnabled.current && scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+    }
+  }, []);
+
+  // Handle user manual scroll: pause auto-scroll if user scrolled up
+  const handleScroll = () => {
+    if (!scrollContainerRef.current) return;
+    const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
+    const isNearBottom = scrollHeight - scrollTop - clientHeight < 100;
+    isAutoScrollEnabled.current = isNearBottom;
+  };
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, loading]);
+    scrollToBottom();
+  }, [messages, loading, streaming, scrollToBottom]);
 
   const toggleTheme = () => {
     setTheme((prev) => {
@@ -28,27 +111,96 @@ export const ForecastingView = () => {
   const fullName = user?.full_name || user?.username || 'Admin';
   const firstName = fullName.split(' ')[0];
 
-  const getGreeting = () => {
+  const getGreetingPrefix = () => {
     const hour = new Date().getHours();
-    if (hour >= 22 || hour < 5) return `Up late, ${firstName}?`;
-    if (hour >= 5 && hour < 12) return `Good morning, ${firstName}`;
-    if (hour >= 12 && hour < 17) return `Good afternoon, ${firstName}`;
-    return `Good evening, ${firstName}`;
+    if (hour >= 22 || hour < 5) return 'Up late,';
+    if (hour >= 5 && hour < 12) return 'Good morning,';
+    if (hour >= 12 && hour < 17) return 'Good afternoon,';
+    return 'Good evening,';
   };
 
   const samplePrompts = [
-    "What will my revenue be next week?",
-    "Which stock needs reordering?",
-    "Will I make a profit next week?",
-    "Give me a business overview"
+    'What will my revenue be next week?',
+    'Which stock needs reordering?',
+    'Will I make a profit next week?',
+    'Give me a business overview',
+    "Download last month's report",
   ];
+
+  const handleDownloadReport = async (reportData) => {
+    if (!reportData?.download_url || downloadingUrl) return;
+    setDownloadingUrl(reportData.download_url);
+    setDownloadError(null);
+
+    try {
+      const url = `${API_BASE_URL}${reportData.download_url}`;
+      const headers = {};
+      if (user?.token) {
+        headers['Authorization'] = `Bearer ${user.token}`;
+      }
+
+      const response = await fetch(url, { headers });
+      if (!response.ok) {
+        let errMsg = `Failed to generate PDF (${response.status})`;
+        try {
+          const errData = await response.json();
+          if (errData.detail) errMsg = errData.detail;
+        } catch (_) {}
+        throw new Error(errMsg);
+      }
+
+      const blob = await response.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = reportData.filename || 'Revenue_Report.pdf';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(blobUrl);
+    } catch (err) {
+      console.error('Download report error:', err);
+      setDownloadError(err.message || 'Failed to download report PDF');
+      setTimeout(() => setDownloadError(null), 5000);
+    } finally {
+      setDownloadingUrl(null);
+    }
+  };
+
+  // Skip or stop streaming immediately and reveal full answer
+  const stopStreaming = useCallback(() => {
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    stopStreamingRef.current = true;
+    setMessages((prev) => {
+      const next = [...prev];
+      const last = next[next.length - 1];
+      if (last && last.role === 'ai') {
+        next[next.length - 1] = {
+          ...last,
+          text: last.fullText || last.text,
+          animated: true,
+        };
+      }
+      return next;
+    });
+    setStreaming(false);
+    setTimeout(scrollToBottom, 40);
+  }, [setMessages, scrollToBottom]);
 
   const handleSubmit = async (e) => {
     e?.preventDefault();
+    if (streaming) {
+      stopStreaming();
+      return;
+    }
+
+    stopListening();
+
     const text = query.trim();
     if (!text || loading) return;
 
-    // Capture the last 6 messages for conversation context before appending user message
+    isAutoScrollEnabled.current = true;
+
     const historyPayload = messages.slice(-6).map((m) => ({
       role: m.role,
       content: m.text,
@@ -60,75 +212,189 @@ export const ForecastingView = () => {
     setQuery('');
     setLoading(true);
 
+    const targetDelay = Math.floor(Math.random() * 1500) + 3000;
+    const delayPromise = new Promise((resolve) => setTimeout(resolve, targetDelay));
+
     try {
-      const res = await apiCall('/agents/chat', {
-        method: 'POST',
-        body: JSON.stringify({ message: text, history: historyPayload }),
+      const [res] = await Promise.all([
+        apiCall('/agents/chat', {
+          method: 'POST',
+          body: JSON.stringify({ message: text, history: historyPayload }),
+        }),
+        delayPromise,
+      ]);
+
+      const fullReply = res.reply || '';
+
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+
+      if (prefersReducedMotion) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'ai',
+            text: fullReply,
+            agent: res.agent,
+            data: res.data,
+            animated: true,
+          },
+        ]);
+        setLoading(false);
+        return;
+      }
+
+      // Tokenise by words and newlines
+      const tokens = [];
+      const lines = fullReply.split('\n');
+      lines.forEach((line, lineIdx) => {
+        const words = line.split(/(\s+)/).filter(Boolean);
+        words.forEach((w) => tokens.push({ text: w, isNewline: false }));
+        if (lineIdx < lines.length - 1) {
+          tokens.push({ text: '\n', isNewline: true });
+        }
       });
-      setMessages((prev) => [...prev, { role: 'ai', text: res.reply, agent: res.agent, data: res.data }]);
-    } catch (err) {
-      setMessages((prev) => [...prev, { role: 'ai', text: err.message, error: true }]);
-    } finally {
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'ai',
+          text: '',
+          fullText: fullReply,
+          agent: res.agent,
+          data: res.data,
+          animated: false,
+        },
+      ]);
       setLoading(false);
+      setStreaming(true);
+      stopStreamingRef.current = false;
+
+      let currentText = '';
+      let tokenIdx = 0;
+
+      const step = () => {
+        if (stopStreamingRef.current || tokenIdx >= tokens.length) {
+          setMessages((prev) => {
+            const next = [...prev];
+            const last = next[next.length - 1];
+            if (last && last.role === 'ai') {
+              next[next.length - 1] = {
+                ...last,
+                text: fullReply,
+                animated: true,
+              };
+            }
+            return next;
+          });
+          setStreaming(false);
+          setTimeout(scrollToBottom, 40);
+          return;
+        }
+
+        const tok = tokens[tokenIdx];
+        currentText += tok.text;
+        tokenIdx++;
+
+        setMessages((prev) => {
+          const next = [...prev];
+          const last = next[next.length - 1];
+          if (last && last.role === 'ai') {
+            next[next.length - 1] = {
+              ...last,
+              text: currentText,
+              animated: false,
+            };
+          }
+          return next;
+        });
+
+        scrollToBottom();
+
+        let delay = Math.floor(Math.random() * 10) + 25;
+        if (tok.isNewline) {
+          delay = 260;
+        } else if (tok.text.endsWith('.') || tok.text.endsWith(':') || tok.text.endsWith('!')) {
+          delay = 180;
+        } else if (tok.text.endsWith(',')) {
+          delay = 90;
+        }
+
+        timeoutRef.current = setTimeout(step, delay);
+      };
+
+      timeoutRef.current = setTimeout(step, 40);
+    } catch (err) {
+      console.error('Forecasting Chat Error:', err);
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'ai',
+          text: err.message || 'An error occurred while communicating with Mirai.',
+          error: true,
+          animated: true,
+        },
+      ]);
+      setLoading(false);
+      setStreaming(false);
     }
   };
 
+  const handleResetChat = () => {
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    stopStreamingRef.current = true;
+    stopListening();
+    setStreaming(false);
+    clearChat();
+  };
+
+  const getPlaceholder = () => {
+    if (isListening) return 'Listening to your voice...';
+    if (streaming) return 'Mirai is replying… (Click Stop or Enter to reveal)';
+    return 'Ask Mirai about demand, inventory, revenue, or reports…';
+  };
+
   return (
-    <motion.div
+    <div
       data-theme={theme}
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: 'easeOut' }}
       style={{
         backgroundColor: 'var(--bg)',
         color: 'var(--text)',
         borderColor: 'var(--border)',
         boxShadow: 'var(--shadow-main)',
       }}
-      className="forecasting-page h-full w-full flex flex-col justify-between relative overflow-hidden rounded-3xl border shadow-2xl"
+      className="forecasting-page h-full w-full flex flex-col justify-between relative overflow-hidden rounded-[24px] border shadow-sm"
     >
-      {/* Background Decorative Ambient Glows */}
-      <div
-        style={{ background: 'var(--glow-1)' }}
-        className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 rounded-full blur-3xl pointer-events-none"
-      />
-      <div
-        style={{ background: 'var(--glow-2)' }}
-        className="absolute bottom-10 right-10 w-72 h-72 rounded-full blur-3xl pointer-events-none"
-      />
-
       {/* Top Header Bar */}
       <div
         style={{
           backgroundColor: 'var(--topbar-bg)',
           borderColor: 'var(--border)',
         }}
-        className="flex-shrink-0 w-full px-4 sm:px-6 py-3.5 border-b flex items-center justify-between backdrop-blur-md relative z-20"
+        className="shrink-0 w-full px-5 sm:px-7 py-4 border-b flex items-center justify-between relative z-20 font-ui"
       >
-        {/* Left: Badge */}
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-orange-500/10 to-pink-500/10 border border-orange-500/30 text-xs font-semibold text-orange-400">
-          <Sparkles className="w-3.5 h-3.5 text-[#f2643a] animate-pulse" />
-          <span className="tracking-wide bg-gradient-to-r from-[#f2643a] to-[#ff416c] bg-clip-text text-transparent font-medium">
-            AI - Business Insight Demand Forecast
-          </span>
+        {/* Left: Mirai AI Badge */}
+        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[rgba(217,84,30,0.1)] border border-[rgba(217,84,30,0.25)] text-xs font-semibold text-[#D9541E]">
+          <Sparkles className="w-3.5 h-3.5 text-[#D9541E]" />
+          <span className="tracking-wide">AI - Business Insight Demand Forecast</span>
         </div>
 
         {/* Right: Actions (New Chat & Theme Toggle) */}
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={clearChat}
+            onClick={handleResetChat}
             style={{
               backgroundColor: 'var(--toggle-bg)',
               borderColor: 'var(--toggle-border)',
               color: 'var(--toggle-text)',
             }}
-            className="px-2.5 sm:px-3 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-medium cursor-pointer shadow-xs hover:border-orange-500/40 transition-all duration-200 hover:scale-105 active:scale-95"
+            className="px-3.5 py-1.5 rounded-full border flex items-center gap-1.5 text-xs font-semibold cursor-pointer shadow-xs hover:border-[#111111] transition-all"
             title="Start New Chat (Clear History)"
-            aria-label="New chat"
           >
-            <RotateCcw className="w-3.5 h-3.5 text-orange-400" />
-            <span className="hidden sm:inline font-medium">New chat</span>
+            <RotateCcw className="w-3.5 h-3.5 text-[#D9541E]" />
+            <span className="hidden sm:inline">New chat</span>
           </button>
 
           <button
@@ -139,19 +405,18 @@ export const ForecastingView = () => {
               borderColor: 'var(--toggle-border)',
               color: 'var(--toggle-text)',
             }}
-            className="px-2.5 sm:px-3 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-medium cursor-pointer shadow-xs hover:border-orange-500/40 transition-all duration-200 hover:scale-105 active:scale-95"
+            className="px-3.5 py-1.5 rounded-full border flex items-center gap-1.5 text-xs font-semibold cursor-pointer shadow-xs hover:border-[#111111] transition-all"
             title={theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
-            aria-label="Toggle dark/light theme"
           >
             {theme === 'dark' ? (
               <>
-                <Sun className="w-4 h-4 text-amber-400 transition-transform hover:rotate-45" />
-                <span className="hidden sm:inline font-medium">Light</span>
+                <Sun className="w-3.5 h-3.5 text-[#D9541E]" />
+                <span className="hidden sm:inline">Light</span>
               </>
             ) : (
               <>
-                <Moon className="w-4 h-4 text-slate-700 transition-transform hover:-rotate-12" />
-                <span className="hidden sm:inline font-medium">Dark</span>
+                <Moon className="w-3.5 h-3.5 text-[#6B665C]" />
+                <span className="hidden sm:inline">Dark</span>
               </>
             )}
           </button>
@@ -159,118 +424,221 @@ export const ForecastingView = () => {
       </div>
 
       {/* Scrollable Messages Area */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4 relative z-10 flex flex-col">
+      <div
+        ref={scrollContainerRef}
+        onScroll={handleScroll}
+        className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 py-5 relative z-10 flex flex-col"
+      >
         {messages.length === 0 && !loading ? (
-          /* Empty State Centered in messages area */
-          <div className="my-auto flex flex-col items-center justify-center text-center px-4 py-8 max-w-xl mx-auto w-full">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.3 }}
-              className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#f2643a] to-[#ff416c] p-0.5 mb-5 shadow-lg shadow-orange-500/20"
-            >
-              <div
-                style={{ backgroundColor: 'var(--surface)' }}
-                className="w-full h-full rounded-[14px] flex items-center justify-center"
-              >
-                <Sparkles className="w-6 h-6 text-[#f2643a]" />
-              </div>
-            </motion.div>
+          /* Empty State: Mirai Crest + Greeting + Description */
+          <div className="my-auto flex flex-col items-center justify-center text-center px-4 py-6 max-w-xl mx-auto w-full">
+            <motion.img
+              src={miraiCrest}
+              alt="Mirai Crest"
+              className="w-16 h-16 object-contain mb-5"
+              initial={{ scale: 0.8, opacity: 0 }}
+              animate={{
+                scale: 1,
+                opacity: 1,
+                y: [0, -6, 0],
+              }}
+              transition={{
+                duration: 3,
+                repeat: Infinity,
+                repeatType: 'reverse',
+                ease: 'easeInOut',
+              }}
+            />
 
             <motion.h1
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35, delay: 0.05 }}
               style={{ color: 'var(--text)' }}
-              className="text-3xl sm:text-4xl font-semibold tracking-tight mb-3"
+              className="text-[38px] sm:text-[48px] font-normal tracking-tight mb-2 font-serif leading-tight"
             >
-              {getGreeting()}
+              {getGreetingPrefix()}{' '}
+              <span className="italic text-[#D9541E] font-serif">{firstName}</span>.
             </motion.h1>
 
             <motion.p
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35, delay: 0.1 }}
               style={{ color: 'var(--text-secondary)' }}
-              className="text-[15px] sm:text-base leading-[1.6] max-w-md font-normal"
+              className="text-[15px] sm:text-[16px] leading-relaxed max-w-md font-ui"
             >
-              Ask BizAI to forecast demand trends, optimize inventory, or uncover cost optimizations.
+              Ask Mirai to forecast demand trends, optimize inventory restocks, or uncover cost optimizations.
             </motion.p>
           </div>
         ) : (
           /* Active Chat Messages */
-          <div className="max-w-[800px] mx-auto w-full space-y-4 py-2 flex flex-col">
-            {messages.map((m, i) => (
-              <motion.div
-                key={i}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2 }}
-                style={
-                  m.role === 'user'
-                    ? {
-                        backgroundColor: 'var(--user-bubble-bg)',
-                        borderColor: 'var(--user-bubble-border)',
-                        color: 'var(--user-bubble-text)',
-                      }
-                    : m.error
-                    ? {
-                        backgroundColor: 'var(--error-bg)',
-                        borderColor: 'var(--error-border)',
-                        color: 'var(--error-text)',
-                      }
-                    : {
-                        background: 'var(--ai-bubble-bg)',
-                        borderColor: 'var(--ai-bubble-border)',
-                        color: 'var(--ai-bubble-text)',
-                      }
-                }
-                className={
-                  m.role === 'user'
-                    ? 'ml-auto max-w-[85%] sm:max-w-[75%] p-3.5 sm:p-4 rounded-2xl border text-[15px] sm:text-base leading-[1.6] shadow-xs'
-                    : 'mr-auto max-w-[95%] sm:max-w-[85%] p-4 sm:p-5 rounded-2xl border text-[15px] sm:text-base leading-[1.6] flex items-start gap-3.5 shadow-xs'
-                }
-              >
-                {m.role === 'ai' && (
-                  <div className="w-7 h-7 rounded-lg bg-orange-500/10 border border-orange-500/30 flex items-center justify-center shrink-0 mt-0.5">
-                    <Cpu className="w-4 h-4 text-[#f2643a]" />
-                  </div>
-                )}
-                <div className="flex-1 min-w-0">
-                  {m.agent && (
-                    <span className="font-semibold text-orange-400 text-xs uppercase tracking-wider block mb-1.5">
-                      {m.agent.replace('_', ' ')}
-                    </span>
+          <div className="max-w-[840px] mx-auto w-full space-y-4 py-2 flex flex-col font-ui">
+            {messages.map((m, i) => {
+              const isCurrentStreaming = streaming && i === messages.length - 1;
+              return (
+                <motion.div
+                  key={i}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.2 }}
+                  onClick={() => {
+                    if (isCurrentStreaming) stopStreaming();
+                  }}
+                  style={
+                    m.role === 'user'
+                      ? {
+                          backgroundColor: 'var(--user-bubble-bg)',
+                          borderColor: 'var(--user-bubble-border)',
+                          color: 'var(--user-bubble-text)',
+                        }
+                      : m.error
+                      ? {
+                          backgroundColor: 'var(--error-bg)',
+                          borderColor: 'var(--error-border)',
+                          color: 'var(--error-text)',
+                        }
+                      : {
+                          backgroundColor: 'var(--ai-bubble-bg)',
+                          borderColor: 'var(--ai-bubble-border)',
+                          color: 'var(--ai-bubble-text)',
+                        }
+                  }
+                  className={
+                    m.role === 'user'
+                      ? 'ml-auto max-w-[85%] sm:max-w-[75%] p-4 rounded-[20px] rounded-br-[4px] border text-[15px] leading-relaxed shadow-sm'
+                      : `mr-auto max-w-[95%] sm:max-w-[85%] p-5 rounded-[22px] rounded-bl-[4px] border text-[15px] leading-relaxed flex items-start gap-3.5 shadow-sm ${
+                          isCurrentStreaming ? 'cursor-pointer' : ''
+                        }`
+                  }
+                  title={isCurrentStreaming ? 'Click to skip animation' : undefined}
+                >
+                  {m.role === 'ai' && (
+                    <img
+                      src={miraiCrest}
+                      alt="Mirai"
+                      className="w-7 h-7 object-contain shrink-0 mt-0.5"
+                    />
                   )}
-                  <p className="whitespace-pre-line leading-[1.6]">{m.text}</p>
-                </div>
-              </motion.div>
-            ))}
+                  <div className="flex-1 min-w-0">
+                    {m.agent && (
+                      <span className="font-semibold text-[#D9541E] text-xs uppercase tracking-wider block mb-1.5 font-ui">
+                        {m.agent.replace('_', ' ')}
+                      </span>
+                    )}
 
-            {loading && (
-              <motion.div
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                style={{
-                  backgroundColor: 'var(--surface)',
-                  borderColor: 'var(--border)',
-                  color: 'var(--text-secondary)',
-                }}
-                className="flex items-center gap-2.5 text-sm p-3.5 rounded-xl border w-fit shadow-xs"
-              >
-                <Cpu className="w-4 h-4 text-[#f2643a] animate-spin" />
-                <span>Agents are analysing your data…</span>
-              </motion.div>
-            )}
+                    <p className="whitespace-pre-line leading-relaxed">
+                      {m.text}
+                      {isCurrentStreaming && (
+                        <span className="inline-block w-2 h-4 ml-1 bg-[#D9541E] animate-pulse align-middle" />
+                      )}
+                    </p>
+
+                    {/* PDF Report Card: revealed only after animation finishes */}
+                    {m.data?.type === 'report' && m.animated !== false && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.3 }}
+                        style={{
+                          backgroundColor: 'var(--surface)',
+                          borderColor: 'var(--border)',
+                        }}
+                        className="mt-4 p-4 rounded-[18px] border flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-[12px] bg-[rgba(217,84,30,0.12)] border border-[rgba(217,84,30,0.25)] flex items-center justify-center shrink-0 text-[#D9541E]">
+                            <FileText className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <div
+                              style={{ color: 'var(--text)' }}
+                              className="font-bold text-sm sm:text-base leading-snug font-ui"
+                            >
+                              {m.data.title || 'Monthly Revenue Report'}
+                            </div>
+                            <div
+                              style={{ color: 'var(--text-secondary)' }}
+                              className="text-xs flex items-center gap-1.5 mt-0.5 font-ui"
+                            >
+                              <Calendar className="w-3 h-3 text-[#D9541E]" />
+                              <span>{m.data.period}</span>
+                              <span className="opacity-40">•</span>
+                              <span className="uppercase text-[10px] tracking-wider font-bold text-[#D9541E]">
+                                PDF Report
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadReport(m.data)}
+                          disabled={downloadingUrl === m.data.download_url}
+                          className="bg-[#D9541E] hover:bg-[#C44512] text-white text-xs font-semibold px-4 py-2 rounded-full shadow-sm hover:scale-102 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-75 disabled:cursor-wait shrink-0 font-ui"
+                        >
+                          {downloadingUrl === m.data.download_url ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>Generating PDF…</span>
+                            </>
+                          ) : (
+                            <>
+                              <Download className="w-3.5 h-3.5" />
+                              <span>Download PDF</span>
+                            </>
+                          )}
+                        </button>
+                      </motion.div>
+                    )}
+                  </div>
+                </motion.div>
+              );
+            })}
+
+            {/* Assistant Thinking Bubble with Animated Dots and Rotating Status Text */}
+            <AnimatePresence>
+              {loading && (
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  transition={{ duration: 0.25 }}
+                  style={{
+                    backgroundColor: 'var(--ai-bubble-bg)',
+                    borderColor: 'var(--ai-bubble-border)',
+                    color: 'var(--ai-bubble-text)',
+                  }}
+                  className="mr-auto max-w-[85%] p-4 rounded-[20px] rounded-bl-[4px] border flex items-center gap-3.5 shadow-sm font-ui"
+                >
+                  <img
+                    src={miraiCrest}
+                    alt="Mirai"
+                    className="w-6 h-6 object-contain shrink-0 animate-spin"
+                    style={{ animationDuration: '3s' }}
+                  />
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-sm font-medium tracking-wide">
+                      {THINKING_STEPS[thinkingStep]}
+                    </span>
+                    <span className="inline-flex gap-1 items-center ml-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#D9541E] animate-bounce [animation-delay:0ms]"></span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#D9541E] animate-bounce [animation-delay:150ms]"></span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#D9541E] animate-bounce [animation-delay:300ms]"></span>
+                    </span>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
             <div ref={endRef} />
           </div>
         )}
       </div>
 
       {/* Pinned Bottom Input Section */}
-      <div className="flex-shrink-0 w-full px-4 pt-2 pb-3.5 relative z-10">
-        <div className="w-full max-w-[800px] mx-auto flex flex-col items-center">
-          {/* Quick Suggestion Chips (shown above the input bar when the chat is empty) */}
+      <div className="shrink-0 w-full px-4 pt-2 pb-4 relative z-10 font-ui">
+        <div className="w-full max-w-[840px] mx-auto flex flex-col items-center">
+          {/* Quick Suggestion Chips (shown when chat is empty) */}
           {messages.length === 0 && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
@@ -280,7 +648,7 @@ export const ForecastingView = () => {
             >
               <div
                 style={{ color: 'var(--text-muted)' }}
-                className="text-[11px] font-semibold uppercase tracking-wider"
+                className="text-[11px] font-bold uppercase tracking-wider font-ui"
               >
                 Suggested Forecast Queries
               </div>
@@ -297,10 +665,10 @@ export const ForecastingView = () => {
                       borderColor: 'var(--chip-border)',
                       color: 'var(--chip-text)',
                     }}
-                    className="text-[13px] font-medium border hover:border-orange-500/50 px-3.5 py-2 rounded-full transition-all duration-200 flex items-center gap-1.5 cursor-pointer shadow-xs text-left"
+                    className="text-[13px] font-medium border hover:border-[#111111] hover:bg-[#111111] hover:text-[#F3EEE3] px-4 py-2 rounded-full transition-all duration-200 flex items-center gap-1.5 cursor-pointer shadow-xs text-left group"
                   >
                     <span>{prompt}</span>
-                    <ArrowUpRight className="w-3.5 h-3.5 text-[#f2643a] shrink-0" />
+                    <ArrowUpRight className="w-3.5 h-3.5 text-[#D9541E] group-hover:text-[#D9541E] shrink-0" />
                   </motion.button>
                 ))}
               </div>
@@ -308,15 +676,16 @@ export const ForecastingView = () => {
           )}
 
           {/* Input Form Box */}
-          <motion.form
+          <form
             onSubmit={handleSubmit}
             style={{
               backgroundColor: 'var(--input-bg)',
               borderColor: 'var(--input-border)',
             }}
-            className="w-full border rounded-2xl p-3 sm:p-4 shadow-xl text-left space-y-2.5 focus-within:border-orange-500/60 focus-within:ring-2 focus-within:ring-orange-500/15 transition-all duration-200 group"
+            className="w-full border rounded-[22px] p-3 sm:p-4 shadow-sm text-left space-y-2 focus-within:border-[#111111] focus-within:bg-white transition-all group"
           >
             <textarea
+              ref={textareaRef}
               rows={2}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -326,71 +695,133 @@ export const ForecastingView = () => {
                   handleSubmit();
                 }
               }}
-              placeholder="Enter your Query"
+              placeholder={getPlaceholder()}
+              disabled={loading}
               style={{ color: 'var(--text)' }}
-              className="w-full bg-transparent placeholder-[var(--text-muted)] text-[15px] sm:text-base focus:outline-none resize-none px-2 leading-[1.6] font-normal"
+              className="w-full bg-transparent placeholder-[var(--text-muted)] text-[15px] focus:outline-none resize-none px-2 leading-relaxed font-normal disabled:opacity-60"
             />
 
             {/* Bottom Bar inside Input Box */}
             <div
               style={{ borderColor: 'var(--border)' }}
-              className="flex items-center justify-between pt-2 border-t px-1"
+              className="flex items-center justify-end pt-2 border-t px-1"
             >
-              {/* Bottom Left Plus Icon */}
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                type="button"
-                style={{
-                  backgroundColor: 'var(--chip-bg)',
-                  borderColor: 'var(--border)',
-                  color: 'var(--text-secondary)',
-                }}
-                className="w-9 h-9 rounded-xl hover:text-[#f2643a] border flex items-center justify-center transition-all duration-200 cursor-pointer"
-                title="Add Context or Attachment"
-              >
-                <Plus className="w-4 h-4" />
-              </motion.button>
+              {/* attachments: planned for later */}
 
-              {/* Bottom Right Action Icons */}
+              {/* Action Icons (Mic & Send / Stop) */}
               <div className="flex items-center gap-2">
                 <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
+                  whileHover={{ scale: isSpeechSupported && !loading ? 1.05 : 1 }}
+                  whileTap={{ scale: isSpeechSupported && !loading ? 0.95 : 1 }}
                   type="button"
-                  style={{
-                    backgroundColor: 'var(--chip-bg)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text-secondary)',
-                  }}
-                  className="w-9 h-9 rounded-xl hover:text-[#f2643a] border flex items-center justify-center transition-all duration-200 cursor-pointer"
-                  title="Voice Input"
+                  disabled={!isSpeechSupported || loading}
+                  onClick={() => toggleListening(query)}
+                  aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
+                  title={
+                    !isSpeechSupported
+                      ? "Voice input isn't supported in this browser. Try Chrome."
+                      : isListening
+                      ? 'Stop voice input'
+                      : 'Start voice input'
+                  }
+                  style={
+                    isListening
+                      ? {
+                          backgroundColor: '#D9541E',
+                          color: '#FFFFFF',
+                          borderColor: '#D9541E',
+                        }
+                      : {
+                          backgroundColor: 'var(--chip-bg)',
+                          borderColor: 'var(--border)',
+                          color: 'var(--text-secondary)',
+                        }
+                  }
+                  className={`w-9 h-9 rounded-[12px] border flex items-center justify-center transition-all duration-200 cursor-pointer ${
+                    isListening
+                      ? 'ring-4 ring-[#D9541E]/30 shadow-md text-white'
+                      : !isSpeechSupported
+                      ? 'opacity-40 cursor-not-allowed'
+                      : 'hover:text-[#D9541E] hover:border-[#D9541E]'
+                  }`}
                 >
-                  <Mic className="w-4 h-4" />
+                  <Mic className={`w-4 h-4 ${isListening ? 'animate-bounce' : ''}`} />
                 </motion.button>
 
-                <motion.button
-                  whileHover={{ scale: 1.03 }}
-                  whileTap={{ scale: 0.97 }}
-                  type="submit"
-                  className="w-9 h-9 rounded-xl btn-gradient text-white flex items-center justify-center shadow-lg shadow-orange-500/25 transition-all duration-200 cursor-pointer hover:scale-105 active:scale-95"
-                  title="Submit Query"
-                >
-                  <Send className="w-4 h-4" />
-                </motion.button>
+                {streaming ? (
+                  <motion.button
+                    whileHover={{ scale: 1.05 }}
+                    whileTap={{ scale: 0.95 }}
+                    type="button"
+                    onClick={stopStreaming}
+                    className="w-9 h-9 rounded-[12px] bg-[#111111] hover:bg-black text-white flex items-center justify-center shadow-sm transition-all duration-200 cursor-pointer"
+                    title="Stop Generating"
+                  >
+                    <Square className="w-3.5 h-3.5 fill-current" />
+                  </motion.button>
+                ) : (
+                  <motion.button
+                    whileHover={{ scale: 1.03 }}
+                    whileTap={{ scale: 0.97 }}
+                    type="submit"
+                    disabled={loading || !query.trim()}
+                    className="w-9 h-9 rounded-[12px] bg-[#D9541E] hover:bg-[#C44512] text-white flex items-center justify-center shadow-sm transition-all duration-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    title="Submit Query"
+                  >
+                    {loading ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-white" />
+                    ) : (
+                      <Send className="w-4 h-4" />
+                    )}
+                  </motion.button>
+                )}
               </div>
             </div>
-          </motion.form>
+          </form>
+
+          {/* Inline Speech Recognition Error Notification */}
+          <AnimatePresence>
+            {speechError && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.2 }}
+                className="w-full flex items-center justify-center gap-1.5 text-xs text-[#A63812] font-medium pt-1 px-2 text-center"
+                role="alert"
+              >
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 text-[#D9541E]" />
+                <span>{speechError}</span>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Caption Below Input */}
           <div
             style={{ color: 'var(--footer-text)' }}
-            className="text-center text-[11px] font-medium pt-2 pb-0.5 tracking-wide"
+            className="text-center text-[11px] font-medium pt-2 pb-0.5 tracking-wide font-ui"
           >
-            BizAI Predictive Engine v1.0
+            Mirai Predictive Business Intelligence Engine • v2.0
           </div>
         </div>
       </div>
-    </motion.div>
+
+      {/* Download Error Notification Toast */}
+      {downloadError && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          style={{
+            backgroundColor: 'var(--error-bg)',
+            borderColor: 'var(--error-border)',
+            color: 'var(--error-text)',
+          }}
+          className="absolute bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl border flex items-center gap-2 text-xs sm:text-sm shadow-xl max-w-md w-full mx-4 backdrop-blur-md"
+        >
+          <AlertCircle className="w-4 h-4 text-[#D9541E] shrink-0" />
+          <span className="flex-1 font-medium">{downloadError}</span>
+        </motion.div>
+      )}
+    </div>
   );
 };

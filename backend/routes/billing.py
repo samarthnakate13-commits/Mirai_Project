@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 # pyrefly: ignore [missing-import]
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from typing import List, Optional
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
@@ -39,6 +40,13 @@ def generate_order_id(db: Session) -> str:
             continue
 
     return f"ORD{max_num + 1:03d}"
+
+
+@router.get("/orders-count")
+def get_orders_count(db: Session = Depends(get_db)):
+    """Total Orders = COUNT(DISTINCT order_id) from transactions."""
+    count = db.query(func.count(func.distinct(TransactionModel.order_id))).scalar()
+    return {"total_orders": count or 0}
 
 
 @router.get("/", response_model=List[TransactionResponse])
@@ -174,10 +182,40 @@ def create_transaction(transaction: TransactionCreate, db: Session = Depends(get
         finance_record.total_orders = (finance_record.total_orders or 0) + 1
         finance_record.total_qty_sold = (finance_record.total_qty_sold or 0) + order_qty_total
         finance_record.gross_profit = (finance_record.gross_profit or 0) + order_profit
-        finance_record.net_profit = (finance_record.net_profit or 0) + order_profit
         finance_record.total_freight_cost = (finance_record.total_freight_cost or 0) + freight
         finance_record.purchase_cost = (finance_record.purchase_cost or 0) + total_purchase_cost
+
+        # If fixed costs are unset or all 0, inherit from the most recent earlier month
+        if (finance_record.salary_cost is None and finance_record.rent_cost is None and finance_record.marketing_cost is None) or \
+           ((finance_record.salary_cost or 0) == 0 and (finance_record.rent_cost or 0) == 0 and (finance_record.marketing_cost or 0) == 0):
+            recent_finance = db.query(FinanceModel).filter(
+                (FinanceModel.order_year < year) |
+                ((FinanceModel.order_year == year) & (FinanceModel.order_month < month))
+            ).order_by(FinanceModel.order_year.desc(), FinanceModel.order_month.desc()).first()
+            if recent_finance:
+                if recent_finance.salary_cost is not None:
+                    finance_record.salary_cost = recent_finance.salary_cost
+                if recent_finance.rent_cost is not None:
+                    finance_record.rent_cost = recent_finance.rent_cost
+                if recent_finance.marketing_cost is not None:
+                    finance_record.marketing_cost = recent_finance.marketing_cost
+
+        salary_c = finance_record.salary_cost or 0
+        rent_c = finance_record.rent_cost or 0
+        marketing_c = finance_record.marketing_cost or 0
+        finance_record.net_profit = (finance_record.gross_profit or 0) - (salary_c + rent_c + marketing_c)
     else:
+        # Copy fixed costs from the most recent earlier month
+        recent_finance = db.query(FinanceModel).filter(
+            (FinanceModel.order_year < year) |
+            ((FinanceModel.order_year == year) & (FinanceModel.order_month < month))
+        ).order_by(FinanceModel.order_year.desc(), FinanceModel.order_month.desc()).first()
+
+        copied_salary = recent_finance.salary_cost if recent_finance and recent_finance.salary_cost is not None else 0
+        copied_rent = recent_finance.rent_cost if recent_finance and recent_finance.rent_cost is not None else 0
+        copied_marketing = recent_finance.marketing_cost if recent_finance and recent_finance.marketing_cost is not None else 0
+        fixed_costs = copied_salary + copied_rent + copied_marketing
+
         finance_record = FinanceModel(
             order_year=year,
             order_month=month,
@@ -186,7 +224,10 @@ def create_transaction(transaction: TransactionCreate, db: Session = Depends(get
             total_orders=1,
             total_qty_sold=order_qty_total,
             gross_profit=order_profit,
-            net_profit=order_profit,
+            marketing_cost=copied_marketing,
+            salary_cost=copied_salary,
+            rent_cost=copied_rent,
+            net_profit=order_profit - fixed_costs,
             total_freight_cost=freight,
             purchase_cost=total_purchase_cost
         )

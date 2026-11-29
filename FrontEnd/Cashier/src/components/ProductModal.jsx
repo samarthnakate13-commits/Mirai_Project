@@ -1,6 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { X, Package, Loader2, Save, PlusCircle } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { X, Package, Loader2, Save, MapPin } from 'lucide-react';
 import { apiCall } from '../config/api';
+import { MiraiSelect } from './MiraiSelect';
+
+const WAREHOUSE_OPTIONS = [
+  { value: 'Warehouse A', label: 'Warehouse A' },
+  { value: 'Warehouse B', label: 'Warehouse B' },
+  { value: 'Warehouse C', label: 'Warehouse C' },
+  { value: 'Warehouse D', label: 'Warehouse D' },
+];
 
 export const ProductModal = ({ isOpen, onClose, productToEdit, onProductSaved }) => {
   const isEditing = !!productToEdit;
@@ -12,7 +21,7 @@ export const ProductModal = ({ isOpen, onClose, productToEdit, onProductSaved })
   const [sellingPrice, setSellingPrice] = useState('');
   const [purchasePrice, setPurchasePrice] = useState('');
   const [sellerId, setSellerId] = useState('');
-  const [warehouseLocation, setWarehouseLocation] = useState('');
+  const [warehouseLocation, setWarehouseLocation] = useState('Warehouse A');
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -26,7 +35,10 @@ export const ProductModal = ({ isOpen, onClose, productToEdit, onProductSaved })
       setSellingPrice(productToEdit.selling_price?.toString() || '');
       setPurchasePrice(productToEdit.purchase_price?.toString() || '');
       setSellerId(productToEdit.seller_id || '');
-      setWarehouseLocation(productToEdit.warehouse_location || '');
+      
+      const loc = productToEdit.warehouse_location || '';
+      const isValidWarehouse = WAREHOUSE_OPTIONS.some((opt) => opt.value === loc);
+      setWarehouseLocation(isValidWarehouse ? loc : '');
     } else {
       // Auto generate a new ID like PROD104
       setProductId('PROD' + Math.floor(100 + Math.random() * 900));
@@ -52,6 +64,11 @@ export const ProductModal = ({ isOpen, onClose, productToEdit, onProductSaved })
       return;
     }
 
+    if (!warehouseLocation) {
+      setError('Please select a valid warehouse location (Warehouse A, B, C, or D).');
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -64,7 +81,7 @@ export const ProductModal = ({ isOpen, onClose, productToEdit, onProductSaved })
         if (parseFloat(sellingPrice) !== productToEdit.selling_price) patchPayload.selling_price = parseFloat(sellingPrice) || 0;
         if (purchasePrice && parseFloat(purchasePrice) !== productToEdit.purchase_price) patchPayload.purchase_price = parseFloat(purchasePrice);
         if (sellerId !== productToEdit.seller_id) patchPayload.seller_id = sellerId.trim();
-        if (warehouseLocation !== productToEdit.warehouse_location) patchPayload.warehouse_location = warehouseLocation.trim();
+        if (warehouseLocation !== productToEdit.warehouse_location) patchPayload.warehouse_location = warehouseLocation;
 
         await apiCall(`/products/${productToEdit.product_id}`, {
           method: 'PATCH',
@@ -81,7 +98,7 @@ export const ProductModal = ({ isOpen, onClose, productToEdit, onProductSaved })
           selling_price: parseFloat(sellingPrice) || 0,
           purchase_price: purchasePrice ? parseFloat(purchasePrice) : null,
           seller_id: sellerId.trim() || null,
-          warehouse_location: warehouseLocation.trim() || null,
+          warehouse_location: warehouseLocation,
         };
 
         await apiCall('/products/', {
@@ -99,202 +116,199 @@ export const ProductModal = ({ isOpen, onClose, productToEdit, onProductSaved })
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-fadeIn">
-      <div className="w-full max-w-lg bg-white/95 backdrop-blur-2xl border border-white/80 rounded-3xl shadow-2xl overflow-hidden space-y-0">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-orange-100 text-[#f2643a] flex items-center justify-center font-bold">
-              <Package className="w-5 h-5" />
+    <AnimatePresence>
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#111111]/45">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.96 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.96 }}
+          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+          className="w-full max-w-xl bg-white border border-[#E3DCCB] rounded-[24px] shadow-[0_20px_60px_rgba(17,17,17,0.14)] overflow-hidden"
+        >
+          {/* Header */}
+          <div className="px-7 py-5 border-b border-[#E3DCCB] flex items-center justify-between bg-[#FAF7F0]">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-[rgba(217,84,30,0.12)] text-[#D9541E] flex items-center justify-center">
+                <Package className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-[20px] font-heading font-extrabold text-[#111111]">
+                  {isEditing ? 'Edit Product' : 'Add New Product'}
+                </h3>
+                <p className="text-[13px] text-[#6B665C]">
+                  {isEditing ? `Updating ${productToEdit.product_id}` : 'Fill in the details for inventory catalog'}
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className="text-base font-bold text-slate-900">
-                {isEditing ? 'Edit Product' : 'Add New Product'}
-              </h3>
-              <p className="text-xs text-slate-500">
-                {isEditing ? `Updating ${productToEdit.product_id}` : 'Fill in the details for inventory record'}
-              </p>
+            <button
+              onClick={onClose}
+              type="button"
+              className="p-2 rounded-full hover:bg-[#E3DCCB]/40 text-[#6B665C] hover:text-[#111111] transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Error Message */}
+          {error && (
+            <div className="mx-7 mt-4 p-3.5 rounded-[14px] bg-[#FAF7F0] border border-[#D9541E]/40 text-[#D9541E] text-[13px] font-medium">
+              {error}
             </div>
-          </div>
-          <button
-            onClick={onClose}
-            type="button"
-            className="p-2 rounded-full hover:bg-slate-200/60 text-slate-400 hover:text-slate-700 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+          )}
 
-        {/* Error message */}
-        {error && (
-          <div className="mx-6 mt-4 p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-            {error}
-          </div>
-        )}
+          {/* Form */}
+          <form onSubmit={handleSubmit} className="p-7 space-y-4 max-h-[75vh] overflow-y-auto">
+            <div className="grid grid-cols-2 gap-4">
+              {/* Product ID */}
+              <div>
+                <label className="block text-[12px] font-bold text-[#6B665C] uppercase tracking-[0.08em] mb-1.5">
+                  PRODUCT ID <span className="text-[#D9541E]">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  disabled={isEditing}
+                  placeholder="e.g. PROD001"
+                  value={productId}
+                  onChange={(e) => setProductId(e.target.value)}
+                  className="w-full h-[52px] px-4 bg-[#FAF7F0] border border-[#E3DCCB] rounded-[14px] text-[15px] font-medium text-[#111111] disabled:opacity-50 focus:outline-none focus:border-[#D9541E] focus:ring-[3px] focus:ring-[rgba(217,84,30,0.20)] transition-all font-ui"
+                />
+              </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
-          <div className="grid grid-cols-2 gap-3">
-            {/* Product ID */}
+              {/* Category */}
+              <div>
+                <label className="block text-[12px] font-bold text-[#6B665C] uppercase tracking-[0.08em] mb-1.5">
+                  CATEGORY
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Groceries, Dairy"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="w-full h-[52px] px-4 bg-[#FAF7F0] border border-[#E3DCCB] rounded-[14px] text-[15px] text-[#111111] focus:outline-none focus:border-[#D9541E] focus:ring-[3px] focus:ring-[rgba(217,84,30,0.20)] transition-all font-ui"
+                />
+              </div>
+            </div>
+
+            {/* Product Name */}
             <div>
-              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                PRODUCT ID <span className="text-rose-500">*</span>
+              <label className="block text-[12px] font-bold text-[#6B665C] uppercase tracking-[0.08em] mb-1.5">
+                PRODUCT NAME <span className="text-[#D9541E]">*</span>
               </label>
               <input
                 type="text"
                 required
-                disabled={isEditing}
-                placeholder="e.g. PROD001"
-                value={productId}
-                onChange={(e) => setProductId(e.target.value)}
-                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-mono text-slate-800 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-orange-500/30"
+                placeholder="e.g. Basmati Rice 5kg"
+                value={productName}
+                onChange={(e) => setProductName(e.target.value)}
+                className="w-full h-[52px] px-4 bg-[#FAF7F0] border border-[#E3DCCB] rounded-[14px] text-[15px] text-[#111111] focus:outline-none focus:border-[#D9541E] focus:ring-[3px] focus:ring-[rgba(217,84,30,0.20)] transition-all font-ui"
               />
             </div>
 
-            {/* Category */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                CATEGORY
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. Electronics, Grocery"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-2xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/30"
-              />
-            </div>
-          </div>
+            <div className="grid grid-cols-2 gap-4">
+              {/* Selling Price */}
+              <div>
+                <label className="block text-[12px] font-bold text-[#6B665C] uppercase tracking-[0.08em] mb-1.5">
+                  SELLING PRICE (₹) <span className="text-[#D9541E]">*</span>
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  required
+                  placeholder="0.00"
+                  value={sellingPrice}
+                  onChange={(e) => setSellingPrice(e.target.value)}
+                  className="w-full h-[52px] px-4 bg-[#FAF7F0] border border-[#E3DCCB] rounded-[14px] text-[15px] text-[#111111] focus:outline-none focus:border-[#D9541E] focus:ring-[3px] focus:ring-[rgba(217,84,30,0.20)] transition-all font-ui tabular-nums"
+                />
+              </div>
 
-          {/* Product Name */}
-          <div>
-            <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-              PRODUCT NAME <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Wireless Bluetooth Headphones"
-              value={productName}
-              onChange={(e) => setProductName(e.target.value)}
-              className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-2xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/30"
-            />
-          </div>
-
-          <div className="grid grid-cols-3 gap-3">
-            {/* Current Stock */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                STOCK <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="number"
-                min="0"
-                required
-                value={currentStock}
-                onChange={(e) => setCurrentStock(e.target.value)}
-                className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-2xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/30"
-              />
+              {/* Purchase Price */}
+              <div>
+                <label className="block text-[12px] font-bold text-[#6B665C] uppercase tracking-[0.08em] mb-1.5">
+                  PURCHASE PRICE (₹)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={purchasePrice}
+                  onChange={(e) => setPurchasePrice(e.target.value)}
+                  className="w-full h-[52px] px-4 bg-[#FAF7F0] border border-[#E3DCCB] rounded-[14px] text-[15px] text-[#111111] focus:outline-none focus:border-[#D9541E] focus:ring-[3px] focus:ring-[rgba(217,84,30,0.20)] transition-all font-ui tabular-nums"
+                />
+              </div>
             </div>
 
-            {/* Selling Price */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                SELLING PRICE (₹) <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                required
-                placeholder="0.00"
-                value={sellingPrice}
-                onChange={(e) => setSellingPrice(e.target.value)}
-                className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-2xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/30 font-semibold text-emerald-600"
-              />
+            <div className="grid grid-cols-2 gap-4">
+              {/* Current Stock */}
+              <div>
+                <label className="block text-[12px] font-bold text-[#6B665C] uppercase tracking-[0.08em] mb-1.5">
+                  STOCK QUANTITY
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="0"
+                  value={currentStock}
+                  onChange={(e) => setCurrentStock(e.target.value)}
+                  className="w-full h-[52px] px-4 bg-[#FAF7F0] border border-[#E3DCCB] rounded-[14px] text-[15px] text-[#111111] focus:outline-none focus:border-[#D9541E] focus:ring-[3px] focus:ring-[rgba(217,84,30,0.20)] transition-all font-ui tabular-nums"
+                />
+              </div>
+
+              {/* Warehouse Location: Custom MiraiSelect with pin icon */}
+              <div>
+                <label className="block text-[12px] font-bold text-[#6B665C] uppercase tracking-[0.08em] mb-1.5">
+                  WAREHOUSE LOCATION <span className="text-[#D9541E]">*</span>
+                </label>
+                <MiraiSelect
+                  value={warehouseLocation}
+                  onChange={(e) => setWarehouseLocation(e.target.value)}
+                  options={WAREHOUSE_OPTIONS}
+                  placeholder="Select warehouse..."
+                  leadingIcon={<MapPin className="w-4 h-4 text-[#D9541E]" />}
+                  required
+                />
+              </div>
             </div>
 
-            {/* Purchase Price */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                PURCHASE PRICE (₹)
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="0.00"
-                value={purchasePrice}
-                onChange={(e) => setPurchasePrice(e.target.value)}
-                className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-2xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/30"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
             {/* Seller ID */}
             <div>
-              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                SELLER ID
+              <label className="block text-[12px] font-bold text-[#6B665C] uppercase tracking-[0.08em] mb-1.5">
+                SELLER / SUPPLIER ID
               </label>
               <input
                 type="text"
-                placeholder="e.g. VENDOR-01"
+                placeholder="e.g. SEL001"
                 value={sellerId}
                 onChange={(e) => setSellerId(e.target.value)}
-                className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-2xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/30"
+                className="w-full h-[52px] px-4 bg-[#FAF7F0] border border-[#E3DCCB] rounded-[14px] text-[15px] text-[#111111] focus:outline-none focus:border-[#D9541E] focus:ring-[3px] focus:ring-[rgba(217,84,30,0.20)] transition-all font-ui"
               />
             </div>
 
-            {/* Warehouse Location */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                WAREHOUSE LOCATION
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. Shelf B4"
-                value={warehouseLocation}
-                onChange={(e) => setWarehouseLocation(e.target.value)}
-                className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-2xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/30"
-              />
+            {/* Modal Actions */}
+            <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E3DCCB]">
+              <button
+                type="button"
+                onClick={onClose}
+                className="h-[52px] px-6 rounded-full border border-[#111111] bg-white text-[#111111] hover:bg-[#111111] hover:text-[#F3EEE3] font-semibold text-[14px] transition-colors font-ui"
+              >
+                Cancel
+              </button>
+              <motion.button
+                type="submit"
+                disabled={loading}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                className="h-[52px] px-8 rounded-full bg-[#D9541E] hover:bg-[#BF4615] text-white font-bold text-[14px] flex items-center gap-2 shadow-[0_4px_16px_rgba(217,84,30,0.25)] disabled:opacity-40 disabled:cursor-not-allowed transition-all font-ui"
+              >
+                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                <span>{isEditing ? 'Save Changes' : 'Create Product'}</span>
+              </motion.button>
             </div>
-          </div>
-
-          {/* Footer buttons */}
-          <div className="pt-4 flex items-center justify-end gap-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-5 py-2.5 rounded-full border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="px-6 py-2.5 rounded-full btn-gradient font-bold text-xs shadow-md flex items-center gap-1.5 disabled:opacity-70"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Saving...</span>
-                </>
-              ) : isEditing ? (
-                <>
-                  <Save className="w-3.5 h-3.5" />
-                  <span>Update Product</span>
-                </>
-              ) : (
-                <>
-                  <PlusCircle className="w-3.5 h-3.5" />
-                  <span>Add Product</span>
-                </>
-              )}
-            </button>
-          </div>
-        </form>
+          </form>
+        </motion.div>
       </div>
-    </div>
+    </AnimatePresence>
   );
 };
