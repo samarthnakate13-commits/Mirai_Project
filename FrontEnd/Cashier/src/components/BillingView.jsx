@@ -76,6 +76,39 @@ export const BillingView = ({ onToast }) => {
   const [submittingBill, setSubmittingBill] = useState(false);
   const [billSuccessModal, setBillSuccessModal] = useState(null);
 
+  // Customer field validation state
+  const [customerTouched, setCustomerTouched] = useState({ name: false, phone: false });
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+
+  const normalizePhone = (raw) => {
+    let s = (raw || '').replace(/\s+/g, '');
+    if (s.startsWith('+91')) s = s.slice(3);
+    return s;
+  };
+
+  const validateCustomerName = (raw) => {
+    const trimmed = (raw || '').trim();
+    if (!trimmed) return 'Enter the customer name';
+    if (trimmed.length < 2) return 'Name must be at least 2 characters';
+    if (!/^[A-Za-z .-]+$/.test(trimmed)) {
+      return 'Use letters, spaces, dot (.) or hyphen (-) only';
+    }
+    return '';
+  };
+
+  const validateCustomerPhone = (raw) => {
+    const cleaned = normalizePhone(raw);
+    if (!cleaned) return 'Enter the customer phone number';
+    if (!/^[6-9]\d{9}$/.test(cleaned)) {
+      return 'Enter a valid 10-digit mobile number (starts with 6-9)';
+    }
+    return '';
+  };
+
+  const nameError = validateCustomerName(customerName);
+  const phoneError = validateCustomerPhone(customerPhone);
+  const isCustomerValid = !nameError && !phoneError;
+
   // Fetch product inventory for POS
   const loadProducts = async () => {
     setLoadingProducts(true);
@@ -205,6 +238,8 @@ export const BillingView = ({ onToast }) => {
     setCustomerCity('');
     setCustomerState('');
     setIsExistingCustomer(false);
+    setCustomerTouched({ name: false, phone: false });
+    setSubmitAttempted(false);
     setProductSearch('');
     setDiscount(0);
   };
@@ -222,8 +257,14 @@ export const BillingView = ({ onToast }) => {
 
   // Submit & Generate Bill
   const handleGenerateBill = async () => {
+    setSubmitAttempted(true);
+
     if (billItems.length === 0) {
       onToast('Please add at least one product to generate a bill.', 'warning');
+      return;
+    }
+
+    if (!isCustomerValid) {
       return;
     }
 
@@ -238,8 +279,8 @@ export const BillingView = ({ onToast }) => {
 
     try {
       const payload = {
-        customer_name: customerName.trim() || 'Walk-in Customer',
-        customer_phone: customerPhone.trim() || undefined,
+        customer_name: customerName.trim(),
+        customer_phone: normalizePhone(customerPhone),
         customer_city: customerCity.trim() || undefined,
         customer_state: customerState.trim() || undefined,
         items: billItems.map((item) => ({
@@ -287,7 +328,7 @@ export const BillingView = ({ onToast }) => {
         orderId: orderId || 'ORD',
         itemCount: billItems.length,
         totalAmount,
-        customerName: customerName || 'Walk-in Customer',
+        customerName: customerName.trim(),
         paymentMethod,
       });
 
@@ -654,7 +695,7 @@ export const BillingView = ({ onToast }) => {
                   {/* Phone Number */}
                   <div>
                     <label className="block text-[12px] font-bold text-[#6B665C] uppercase tracking-[0.08em] mb-1.5">
-                      PHONE NUMBER
+                      PHONE NUMBER <span className="text-[#D9541E]">*</span>
                     </label>
                     <div className="relative">
                       <input
@@ -662,28 +703,50 @@ export const BillingView = ({ onToast }) => {
                         placeholder="e.g. 9876543210"
                         value={customerPhone}
                         onChange={(e) => setCustomerPhone(e.target.value)}
-                        onBlur={(e) => handlePhoneBlurOrSearch(e.target.value)}
-                        className="w-full h-[52px] pl-11 pr-4 bg-[#FAF7F0] border border-[#E3DCCB] rounded-[14px] text-[15px] text-[#111111] placeholder:text-[#6B665C]/60 focus:outline-none focus:border-[#D9541E] focus:ring-[3px] focus:ring-[rgba(217,84,30,0.20)] transition-all font-ui"
+                        onBlur={(e) => {
+                          setCustomerTouched((prev) => ({ ...prev, phone: true }));
+                          handlePhoneBlurOrSearch(normalizePhone(e.target.value));
+                        }}
+                        className={`w-full h-[52px] pl-11 pr-4 bg-[#FAF7F0] border rounded-[14px] text-[15px] text-[#111111] placeholder:text-[#6B665C]/60 focus:outline-none focus:border-[#D9541E] focus:ring-[3px] focus:ring-[rgba(217,84,30,0.20)] transition-all font-ui ${
+                          (customerTouched.phone || submitAttempted) && phoneError
+                            ? 'border-[#D9541E]'
+                            : 'border-[#E3DCCB]'
+                        }`}
                       />
                       <Phone className="w-4 h-4 text-[#6B665C] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                       {checkingCustomer && (
                         <Loader2 className="w-4 h-4 text-[#D9541E] animate-spin absolute right-4 top-1/2 -translate-y-1/2" />
                       )}
                     </div>
+                    {(customerTouched.phone || submitAttempted) && phoneError && (
+                      <p className="mt-1.5 text-[12px] font-semibold text-[#D9541E] font-ui">
+                        {phoneError}
+                      </p>
+                    )}
                   </div>
 
                   {/* Customer Name */}
                   <div>
                     <label className="block text-[12px] font-bold text-[#6B665C] uppercase tracking-[0.08em] mb-1.5">
-                      CUSTOMER NAME
+                      CUSTOMER NAME <span className="text-[#D9541E]">*</span>
                     </label>
                     <input
                       type="text"
                       placeholder="e.g. Rahul Sharma"
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
-                      className="w-full h-[52px] px-4 bg-[#FAF7F0] border border-[#E3DCCB] rounded-[14px] text-[15px] text-[#111111] placeholder:text-[#6B665C]/60 focus:outline-none focus:border-[#D9541E] focus:ring-[3px] focus:ring-[rgba(217,84,30,0.20)] transition-all font-ui"
+                      onBlur={() => setCustomerTouched((prev) => ({ ...prev, name: true }))}
+                      className={`w-full h-[52px] px-4 bg-[#FAF7F0] border rounded-[14px] text-[15px] text-[#111111] placeholder:text-[#6B665C]/60 focus:outline-none focus:border-[#D9541E] focus:ring-[3px] focus:ring-[rgba(217,84,30,0.20)] transition-all font-ui ${
+                        (customerTouched.name || submitAttempted) && nameError
+                          ? 'border-[#D9541E]'
+                          : 'border-[#E3DCCB]'
+                      }`}
                     />
+                    {(customerTouched.name || submitAttempted) && nameError && (
+                      <p className="mt-1.5 text-[12px] font-semibold text-[#D9541E] font-ui">
+                        {nameError}
+                      </p>
+                    )}
                   </div>
 
                   {/* Customer City */}
@@ -861,7 +924,7 @@ export const BillingView = ({ onToast }) => {
                 <div className="space-y-3 pt-2">
                   <motion.button
                     onClick={handleGenerateBill}
-                    disabled={submittingBill || billItems.length === 0}
+                    disabled={submittingBill || billItems.length === 0 || !isCustomerValid}
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
                     className="w-full h-[52px] rounded-full bg-[#D9541E] hover:bg-[#BF4615] text-white font-bold text-[15.5px] flex items-center justify-center gap-2 shadow-[0_4px_16px_rgba(217,84,30,0.25)] disabled:opacity-40 disabled:cursor-not-allowed transition-all font-ui"

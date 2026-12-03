@@ -25,6 +25,17 @@ from sqlalchemy import text
 
 from database import engine
 from routes.revenue_report import generate_revenue_report_pdf
+from routes.descriptive_stats import (
+    compute_sales_stats,
+    compute_inventory_stats,
+    compute_customer_stats,
+    compute_expenses_stats,
+    compute_today_sales,
+    compute_month_sales,
+    get_live_weekly_average,
+    fmt_rs,
+    format_owner_reply,
+)
 
 warnings.filterwarnings("ignore")
 
@@ -471,48 +482,59 @@ STOCK_LOOKUP_PATTERN = re.compile(
 
 
 def handle_inventory_restock() -> dict:
-    """Scan ALL products in product_inventory (excluding test products),
-    compute stock vs reorder point (10), and return a ranked list."""
+    """Scan products against their reorder levels and return a plain-language restock summary."""
+    tx_filter = get_clean_tx_filter()
     prod_filter = get_clean_product_filter()
-    inv_df = _sql(
-        f"SELECT product_id, product_name, category, current_stock, warehouse_location "
-        f"FROM product_inventory WHERE {prod_filter}"
-    )
-    REORDER_POINT = 10
-    TARGET_STOCK = 25
+    stats = compute_inventory_stats(tx_filter, prod_filter)
+    low_items = stats["low_stock_items"]
+    candidates = stats["restock_candidates"]
 
-    logger.info("[Inventory Restock] Scanning %d products in product_inventory (backend/business_ai.db)", len(inv_df))
-
-    needs_restock = inv_df[inv_df["current_stock"] < REORDER_POINT].sort_values("current_stock").copy()
-    needs_restock["reorder_point"] = REORDER_POINT
-    needs_restock["suggested_qty"] = TARGET_STOCK - needs_restock["current_stock"]
-
-    if needs_restock.empty:
-        reply = "All products currently meet or exceed their reorder threshold. No immediate restocking is required."
-        return {"reply": reply, "agent": "inventory_restock", "data": []}
-
-    lines = [f"Ranked Restock List ({len(needs_restock)} items below reorder threshold):\n"]
-    for idx, (_, row) in enumerate(needs_restock.iterrows(), 1):
-        status = "Out of stock" if row["current_stock"] <= 0 else "Low"
-        lines.append(
-            f"{idx}. {row['product_name']} ({row['product_id']}): "
-            f"Current Stock: {int(row['current_stock'])}, "
-            f"Reorder Point: {REORDER_POINT}, "
-            f"Suggested Reorder: {int(row['suggested_qty'])} units "
-            f"[{row['warehouse_location']}] - Status: {status}"
+    if not low_items:
+        reply = format_owner_reply(
+            "All your products have enough stock right now.",
+            [
+                f"Checked {stats['total_products']} products and none are below their reorder level.",
+                f"Fastest-selling items: {', '.join(i['product_name'] for i in stats['fastest_selling'][:2]) or 'None recorded yet'}.",
+            ],
+            "Keep an eye on your top sellers before the weekend.",
         )
+        return {"reply": reply, "agent": "inventory_restock", "data": {"products": [], "items": []}}
 
-    staleness = _get_staleness_note()
-    if staleness:
-        lines.append(staleness)
+    # Prefer active/non-slow-moving items in restock list & suggestion
+    display_low = candidates if candidates else low_items
+    top_low_text = ", ".join(
+        f"{item['product_name']} ({item['current_stock']} left)"
+        for item in display_low[:3]
+    )
+    fast_text = (
+        ", ".join(f"{i['product_name']} ({i['units_sold']} sold)" for i in stats["fastest_selling"][:2])
+        or "No sales recorded yet"
+    )
+    slow_text = (
+        ", ".join(f"{i['product_name']} ({i['units_sold']} sold)" for i in stats["slow_moving"][:2])
+        or "None"
+    )
 
-    lines.append("Data source: backend/business_ai.db (product_inventory).")
+    suggestion = (
+        f"Order more {candidates[0]['product_name']} today so you don't run out."
+        if candidates
+        else "Low-stock items are currently slow-moving; review demand before placing a new order."
+    )
 
-    product_names = needs_restock["product_name"].tolist()
+    reply = format_owner_reply(
+        f"You have {len(low_items)} items running low on stock.",
+        [
+            f"Restock first: {top_low_text}.",
+            f"Fastest-selling items: {fast_text}.",
+            f"Slow-moving items (hold off on stocking up): {slow_text}.",
+        ],
+        suggestion,
+    )
+
     return {
-        "reply": "\n".join(lines),
+        "reply": reply,
         "agent": "inventory_restock",
-        "data": {"products": product_names, "items": needs_restock.to_dict(orient="records")},
+        "data": {"products": [i["product_name"] for i in display_low], "items": display_low},
     }
 
 
@@ -746,246 +768,384 @@ def handle_top_products(message: str) -> dict:
             all_prods = list(dict.fromkeys(df_m1["name"].tolist() + df_m2["name"].tolist()))
             return {"reply": "\n".join(lines).strip(), "agent": "top_products", "data": {"products": all_prods}}
 
-    # 3. Default: Top 5 Products for Aug-Oct 2026
-    df = _sql(
-        f"""
-        SELECT t.product_id,
-               COALESCE(p.product_name, t.product_id) AS name,
-               SUM(t.product_count) AS units_sold,
-               SUM(t.total_price) AS revenue,
-               COALESCE(p.current_stock, 0) AS current_stock
-        FROM transactions t
-        LEFT JOIN product_inventory p ON t.product_id = p.product_id
-        WHERE {tx_filter} AND {prod_filter}
-        GROUP BY t.product_id
-        ORDER BY revenue DESC
-        LIMIT 5
-        """
-    )
+    # 3. Default: Top 3 Products using descriptive-stats layer
+    sales_stats = compute_sales_stats(get_clean_tx_filter(), get_clean_product_filter())
+    inv_stats = compute_inventory_stats(get_clean_tx_filter(), get_clean_product_filter())
+    top_3 = sales_stats["top_3_products"]
 
-    lines = [f"Top 5 best selling products by revenue for {cov['coverage_label']} (default period):\n"]
-    for idx, row in df.iterrows():
-        stock = int(row["current_stock"])
-        status = "Out of stock" if stock <= 0 else ("Low" if stock < 10 else "OK")
-        lines.append(
-            f"{idx + 1}. {row['name']}: {int(row['units_sold'])} units sold "
-            f"(INR {_num(row['revenue'])}) | Current stock: {stock} (Status: {status})"
+    if not top_3:
+        return handle_unknown_fallback()
+
+    leader = top_3[0]
+    bullets = [
+        "Top 3 products by units sold: " + ", ".join(f"{p['name']} ({p['qty']} sold, {fmt_rs(p['revenue'])})" for p in top_3) + ".",
+        "Fastest-selling overall: " + ", ".join(f"{i['product_name']} ({i['units_sold']} sold)" for i in inv_stats["fastest_selling"][:3]) + "."
+        if inv_stats["fastest_selling"]
+        else "No unit volume recorded yet.",
+    ]
+    if inv_stats["slow_moving"]:
+        bullets.append(
+            "Slow-moving items: " + ", ".join(f"{i['product_name']} ({i['units_sold']} sold)" for i in inv_stats["slow_moving"][:2]) + "."
         )
-    lines.append(f"\nDate range used: {cov['min_date']} to {cov['max_date']}.")
-    lines.append("Data source: backend/business_ai.db (transactions, product_inventory).")
-    if staleness:
-        lines.append(staleness)
+
     return {
-        "reply": "\n".join(lines),
+        "reply": format_owner_reply(
+            f"{leader['name']} is selling the most ({leader['qty']} units sold, {fmt_rs(leader['revenue'])}).",
+            bullets,
+            f"Keep plenty of {leader['name']} in stock and avoid overstocking slow-moving items.",
+        ),
         "agent": "top_products",
-        "data": {"products": df["name"].tolist(), "items": df.to_dict(orient="records")},
+        "data": {"products": [p["name"] for p in top_3]},
     }
+
+
+def _forecast_phrase(val: float, tx_filter: str) -> str:
+    weekly_avg = get_live_weekly_average(tx_filter)
+    is_rough = weekly_avg > 0 and abs(val - weekly_avg) / weekly_avg > 0.25
+    if is_rough:
+        return f"Expected next week (rough estimate based on past trends): {fmt_rs(val)}"
+    return f"Expected next week (based on past trends): {fmt_rs(val)}"
 
 
 # ------------------------------------------------------------
 # PART 1: HISTORICAL PERIOD REVENUE
 # ------------------------------------------------------------
+def _sales_bullets_from_stats(stats: dict) -> List[str]:
+    bullets = [
+        f"Total sales: {fmt_rs(stats['total'])} across {stats['orders']} orders (average {fmt_rs(stats['avg_per_day'])} per day)."
+    ]
+    if stats.get("best_day") and stats.get("worst_day"):
+        b = stats["best_day"]
+        w = stats["worst_day"]
+        if b.get("is_one_time_spike"):
+            day_line = (
+                f"Highest day: {b['date']} ({fmt_rs(b['revenue'])} — one-time large sale); "
+                f"slowest day: {w['date']} ({fmt_rs(w['revenue'])})."
+            )
+        else:
+            day_line = (
+                f"Best day: {b['date']} ({fmt_rs(b['revenue'])}); "
+                f"slowest day: {w['date']} ({fmt_rs(w['revenue'])})."
+            )
+        bullets.append(day_line)
+    if stats.get("top_3_products"):
+        top_names = ", ".join(f"{p['name']} ({p['qty']} sold)" for p in stats["top_3_products"])
+        bullets.append(f"Top 3 products by units sold: {top_names}.")
+    return bullets
+
+
 def handle_historical(message: str) -> dict:
     tx_filter = get_clean_tx_filter()
+    prod_filter = get_clean_product_filter()
     period = parse_query_period(message)
-    cov = get_db_coverage_info()
-    latest_m = cov["latest_month"]
-    staleness = _get_staleness_note()
+    start_d = period["start_date"] if period and not period.get("is_current_month") else None
+    end_d = period["end_date"] if period and not period.get("is_current_month") else None
 
-    # 1. "This month" / "current month" (Nov 2026)
-    if period and period.get("is_current_month"):
-        reply = (
-            f"No sales recorded for {period['label']} yet. "
-            f"Detailed records are available for {cov['coverage_label']}. "
-            f"Latest month recorded is {latest_m['label']}: Total sales of INR {_num(latest_m['rev'])} across {latest_m['orders']} orders.\n"
-            f"Date range used: None.\n"
-            f"Data source: backend/business_ai.db (transactions)."
+    stats = compute_sales_stats(tx_filter, prod_filter, start_d, end_d)
+    if stats["total"] == 0:
+        overall = compute_sales_stats(tx_filter, prod_filter)
+        reply = format_owner_reply(
+            f"No sales were recorded for {period['label'] if period else 'that period'} yet.",
+            _sales_bullets_from_stats(overall),
+            "Ask 'How are my sales?' to see your full recent sales summary.",
         )
-        return {
-            "reply": reply,
-            "agent": "historical",
-            "data": {"total_sales": 0, "period": period["label"], "latest_month": latest_m},
-        }
+        return {"reply": reply, "agent": "historical", "data": {"total_sales": 0}}
 
-    # 2. Explicit or relative period requested
-    if period:
-        date_where = f"date(order_date) BETWEEN '{period['start_date']}' AND '{period['end_date']}'"
-        res = _sql(
-            f"SELECT SUM(total_price) AS total, COUNT(DISTINCT order_id) AS orders, "
-            f"MIN(order_date) AS min_d, MAX(order_date) AS max_d "
-            f"FROM transactions WHERE {tx_filter} AND {date_where}"
-        )
-        total = float(res["total"].iloc[0]) if pd.notna(res["total"].iloc[0]) else 0.0
-        orders = int(res["orders"].iloc[0]) if pd.notna(res["orders"].iloc[0]) else 0
-
-        # If no sales recorded, reply with exact message format
-        if total == 0:
-            reply = (
-                f"No sales recorded for {period['label']}. "
-                f"Detailed records are available for {cov['coverage_label']}. "
-                f"Latest month recorded is {latest_m['label']} (INR {_num(latest_m['rev'])} across {latest_m['orders']} orders).\n"
-                f"Date range used: None.\n"
-                f"Data source: backend/business_ai.db (transactions)."
-            )
-            return {
-                "reply": reply,
-                "agent": "historical",
-                "data": {"total_sales": 0, "period": period["label"]},
-            }
-
-        start_d = str(res["min_d"].iloc[0])[:10]
-        end_d = str(res["max_d"].iloc[0])[:10]
-        reply = (
-            f"Total sales for {period['label']}: INR {_num(total)} across {orders} orders.\n"
-            f"Date range used: {start_d} to {end_d}.\n"
-            f"Data source: backend/business_ai.db (transactions)."
-        )
-        if staleness:
-            reply += f"\n{staleness}"
-        return {
-            "reply": reply,
-            "agent": "historical",
-            "data": {"total_sales": total, "orders": orders, "period": period["label"]},
-        }
-
-    # 3. General / default period (Aug-Oct 2026) when no period specified
-    reply = (
-        f"Total sales for {cov['coverage_label']} (default period): INR {_num(cov['total_rev'])} across {cov['total_orders']} orders.\n"
-        f"Date range used: {cov['min_date']} to {cov['max_date']}.\n"
-        f"Data source: backend/business_ai.db (transactions)."
+    label = period["label"] if period and not period.get("is_current_month") else "overall"
+    trend_word = "up" if stats["trend"] == "up" else ("down" if stats["trend"] == "down" else "steady")
+    reply = format_owner_reply(
+        f"Your sales for {label} are {fmt_rs(stats['total'])}, trending {trend_word} ({stats['trend_pct']:+.1f}% vs prior period).",
+        _sales_bullets_from_stats(stats),
+        "Keep your top 3 sellers well stocked to build on this momentum.",
     )
-    if staleness:
-        reply += f"\n{staleness}"
     return {
         "reply": reply,
         "agent": "historical",
-        "data": {"total_sales": cov["total_rev"], "total_orders": cov["total_orders"], "date_range": f"{cov['min_date']} to {cov['max_date']}"},
+        "data": {"total_sales": stats["total"], "orders": stats["orders"]},
     }
 
 
-# ------------------------------------------------------------
-# OVERVIEW (Real numbers + Coordinator)
-# ------------------------------------------------------------
+def handle_sales_health(message: str) -> dict:
+    tx_filter = get_clean_tx_filter()
+    prod_filter = get_clean_product_filter()
+    stats = compute_sales_stats(tx_filter, prod_filter)
+
+    try:
+        sales_res = _clean(run_agent("sales", "What will my revenue be next week?"))
+        next_week_val = float(sales_res.get("prediction", {}).get("value", 0))
+    except Exception:
+        sales_res = {}
+        next_week_val = 0.0
+
+    trend_word = "up" if stats["trend"] == "up" else ("down" if stats["trend"] == "down" else "steady")
+    headline = (
+        f"Sales are {trend_word} ({stats['trend_pct']:+.1f}% vs last month). {_forecast_phrase(next_week_val, tx_filter)}."
+        if next_week_val > 0
+        else f"Your shop has made {fmt_rs(stats['total'])} in sales, trending {trend_word}."
+    )
+    reply = format_owner_reply(
+        headline,
+        _sales_bullets_from_stats(stats),
+        "Watch your best-selling items this week so they don't go out of stock.",
+    )
+    return {"reply": reply, "agent": "sales", "data": sales_res}
+
+
+def handle_expenses_query(message: str = "") -> dict:
+    exp = compute_expenses_stats()
+    by_cat = exp["by_category"]
+    if not by_cat:
+        reply = format_owner_reply(
+            "No expense records were found yet.",
+            ["Add recurring or electricity/maintenance bills in the Expenses tab to track spending."],
+            "Open the Expenses tab to log your latest electricity or maintenance bill.",
+        )
+        return {"reply": reply, "agent": "expenses", "data": exp}
+
+    # Check if user asked about a specific category
+    msg_lower = (message or "").lower()
+    matched_cat = None
+    for cat_name in by_cat.keys():
+        if cat_name.lower() in msg_lower:
+            matched_cat = cat_name
+            break
+
+    if matched_cat:
+        cat_val = float(by_cat.get(matched_cat, 0))
+        total_val = float(exp["this_month_total"] or 0)
+        share_pct = round((cat_val / total_val) * 100) if total_val > 0 else 0
+        prev_val = float(exp.get("prev_by_category", {}).get(matched_cat, 0))
+        cat_diff = cat_val - prev_val
+        if prev_val > 0:
+            cmp_text = (
+                f"Up by {fmt_rs(abs(cat_diff))} compared to {exp['prev_month_label']} ({fmt_rs(prev_val)})."
+                if cat_diff > 0
+                else (
+                    f"Down by {fmt_rs(abs(cat_diff))} compared to {exp['prev_month_label']} ({fmt_rs(prev_val)})."
+                    if cat_diff < 0
+                    else f"Same as {exp['prev_month_label']} ({fmt_rs(prev_val)})."
+                )
+            )
+        else:
+            cmp_text = f"No {matched_cat} spending was recorded in {exp['prev_month_label']}."
+
+        reply = format_owner_reply(
+            f"You spent {fmt_rs(cat_val)} on {matched_cat} in {exp['month_label']}.",
+            [
+                f"Share of total spending: {share_pct}% of {fmt_rs(total_val)}.",
+                cmp_text,
+            ],
+            f"Check {matched_cat} details in the Expenses tab to keep monthly costs in check.",
+        )
+        return {"reply": reply, "agent": "expenses", "data": exp}
+
+    cat_summary = ", ".join(f"{k}: {fmt_rs(v)}" for k, v in by_cat.items() if v > 0)
+    biggest = exp["biggest_category"]
+    diff = exp["this_month_total"] - exp["last_month_total"]
+    vs_last = (
+        f"Up by {fmt_rs(abs(diff))} compared to {exp['prev_month_label']} ({fmt_rs(exp['last_month_total'])})."
+        if diff > 0
+        else (
+            f"Down by {fmt_rs(abs(diff))} compared to {exp['prev_month_label']} ({fmt_rs(exp['last_month_total'])})."
+            if diff < 0
+            else f"Same as {exp['prev_month_label']} ({fmt_rs(exp['last_month_total'])})."
+        )
+    )
+
+    reply = format_owner_reply(
+        f"You spent {fmt_rs(exp['this_month_total'])} in {exp['month_label']}.",
+        [
+            f"Breakdown by category: {cat_summary}.",
+            f"Biggest expense: {biggest['category']} ({fmt_rs(biggest['total'])}).",
+            vs_last,
+        ],
+        "Review your biggest expense category in the Expenses tab to see where you can save.",
+    )
+    return {"reply": reply, "agent": "expenses", "data": exp}
+
+
+def handle_profit_summary() -> dict:
+    """This month's sales minus this month's expenses (excludes stock purchase cost)."""
+    tx_filter = get_clean_tx_filter()
+    exp = compute_expenses_stats()
+    ym = exp.get("month_ym") or datetime.now().strftime("%Y-%m")
+    m_sales = compute_month_sales(tx_filter, ym)
+    sales_val = float(m_sales["total"] or 0)
+    exp_val = float(exp["this_month_total"] or 0)
+    left = sales_val - exp_val
+
+    reply = format_owner_reply(
+        f"Money left after expenses ({exp['month_label']}): {fmt_rs(left)}.",
+        [
+            f"Sales in {exp['month_label']}: {fmt_rs(sales_val)} across {m_sales['orders']} orders.",
+            f"Expenses in {exp['month_label']}: {fmt_rs(exp_val)}.",
+            "This does not include the cost of buying your stock.",
+        ],
+        "Compare this with your Dashboard Gross Profit to see your margin after stock costs.",
+    )
+    return {"reply": reply, "agent": "finance", "data": {"sales": sales_val, "expenses": exp_val, "money_left": left}}
+
+
+def handle_today_sales() -> dict:
+    tx_filter = get_clean_tx_filter()
+    today_stats = compute_today_sales(tx_filter)
+    if today_stats["orders"] == 0:
+        overall = compute_sales_stats(tx_filter, get_clean_product_filter())
+        top_text = ", ".join(f"{p['name']} ({p['qty']} sold)" for p in overall["top_3_products"]) or "None yet"
+        reply = format_owner_reply(
+            f"No sales recorded today ({today_stats['date_label']}) yet.",
+            [
+                f"Your average day brings in {fmt_rs(overall['avg_per_day'])}.",
+                f"Top sellers overall by units sold: {top_text}.",
+            ],
+            "Bills created in the Cashier POS will show up here right away.",
+        )
+    else:
+        reply = format_owner_reply(
+            f"Today ({today_stats['date_label']}): you made {fmt_rs(today_stats['total'])} across {today_stats['orders']} orders.",
+            [
+                f"Average order value today: {fmt_rs(today_stats['total'] / today_stats['orders'])}.",
+            ],
+            "Check Stock Levels at the end of the day to catch any fast-selling items running low.",
+        )
+    return {"reply": reply, "agent": "sales", "data": today_stats}
+
+
+def handle_slow_products() -> dict:
+    tx_filter = get_clean_tx_filter()
+    prod_filter = get_clean_product_filter()
+    inv_stats = compute_inventory_stats(tx_filter, prod_filter)
+    slow = inv_stats["slow_moving"]
+    if not slow:
+        return handle_unknown_fallback()
+
+    slow_text = ", ".join(f"{i['product_name']} ({i['units_sold']} sold)" for i in slow)
+    fast_text = ", ".join(f"{i['product_name']} ({i['units_sold']} sold)" for i in inv_stats["fastest_selling"][:3]) or "None yet"
+    reply = format_owner_reply(
+        f"Your slowest-moving items are {slow_text}.",
+        [
+            f"Fastest-selling items by units sold: {fast_text}.",
+            "Hold off on buying more stock for slow-moving items until current stock clears.",
+        ],
+        "Try bundling slow-moving items with a popular product or offering a small discount.",
+    )
+    return {"reply": reply, "agent": "inventory", "data": {"slow_moving": slow}}
+
+
+def handle_customer_query() -> dict:
+    tx_filter = get_clean_tx_filter()
+    cust = compute_customer_stats(tx_filter)
+    top_text = ", ".join(f"{c['name']} ({fmt_rs(c['spend'])})" for c in cust["top_customers"]) or "None yet"
+
+    reply = format_owner_reply(
+        f"You have {cust['total_customers']} customers, with {cust['repeat_customers']} repeat buyers.",
+        [
+            f"Repeat vs new: {cust['repeat_customers']} repeat buyers and {cust['new_customers']} first-time buyers.",
+            f"Top customers by spend: {top_text}.",
+        ],
+        "Thank your top repeat buyers and invite first-time shoppers back with a small discount.",
+    )
+    return {"reply": reply, "agent": "customer", "data": cust}
+
+
 def handle_overview() -> dict:
     tx_filter = get_clean_tx_filter()
     prod_filter = get_clean_product_filter()
-
-    m_df = _sql(
-        f"""
-        SELECT order_month, order_year, SUM(total_price) AS revenue, COUNT(DISTINCT order_id) AS orders
-        FROM transactions WHERE {tx_filter} AND order_month IS NOT NULL
-        GROUP BY order_year, order_month
-        ORDER BY MAX(order_date) DESC LIMIT 1
-        """
-    )
-    if not m_df.empty:
-        latest_month = f"{m_df.iloc[0]['order_month']} {m_df.iloc[0]['order_year']}"
-        latest_rev = float(m_df.iloc[0]["revenue"])
-        latest_orders = int(m_df.iloc[0]["orders"])
-    else:
-        latest_month = "Latest"
-        latest_rev = 0.0
-        latest_orders = 0
-
-    top_df = _sql(
-        f"""
-        SELECT COALESCE(p.product_name, t.product_id) AS name, SUM(t.total_price) AS revenue
-        FROM transactions t
-        LEFT JOIN product_inventory p ON t.product_id = p.product_id
-        WHERE {get_clean_tx_filter('t')} AND {get_clean_product_filter('p')}
-        GROUP BY t.product_id ORDER BY revenue DESC LIMIT 3
-        """
-    )
-    top_items_text = ", ".join(f"{r['name']} (INR {_num(r['revenue'])})" for _, r in top_df.iterrows())
-
-    low_stock_df = _sql(f"SELECT COUNT(*) AS cnt FROM product_inventory WHERE {prod_filter} AND current_stock < 10")
-    low_stock_cnt = int(low_stock_df["cnt"].iloc[0])
+    sales_stats = compute_sales_stats(tx_filter, prod_filter)
+    inv_stats = compute_inventory_stats(tx_filter, prod_filter)
+    exp_stats = compute_expenses_stats()
 
     try:
         sales_res = run_agent("sales", "What will my revenue be next week?")
-        forecast_rev = sales_res.get("prediction", {}).get("value", 94834)
+        forecast_rev = float(sales_res.get("prediction", {}).get("value", 0))
     except Exception:
-        forecast_rev = 94834
+        forecast_rev = 0.0
 
-    coordinator_res = insights()
-    recs = coordinator_res.get("priority_recommendations", [])
-    risk_highlights = []
-    for r in recs[:2]:
-        risk_highlights.append(f"• [{r['priority'].upper()}] {r['issue']}: {r['recommended_action']}")
+    trend_word = "up" if sales_stats["trend"] == "up" else ("down" if sales_stats["trend"] == "down" else "steady")
+    top_names = ", ".join(f"{p['name']} ({p['qty']} sold)" for p in sales_stats["top_3_products"]) or "N/A"
+    headline = (
+        f"Your shop has earned {fmt_rs(sales_stats['total'])} (trending {trend_word}). {_forecast_phrase(forecast_rev, tx_filter)}."
+        if forecast_rev > 0
+        else f"Your shop has earned {fmt_rs(sales_stats['total'])} across {sales_stats['orders']} orders."
+    )
 
-    staleness = _get_staleness_note()
-
-    cov = get_db_coverage_info()
-    lines = [
-        "📊 Business Overview & Performance Summary:\n",
-        f"• Latest Month Performance ({latest_month}): Total Revenue of INR {_num(latest_rev)} across {latest_orders} orders.",
-        f"• Top Products: {top_items_text}.",
-        f"• Inventory Alert: {low_stock_cnt} products are currently below their reorder threshold.",
-        f"• Sales Forecast: Expected next-week revenue is INR {_num(forecast_rev)}. Based on live data (weeks 31 to 44).",
-        "\n⚠️ Priority Risk Highlights:"
+    bullets = [
+        (
+            f"Average sales: {fmt_rs(sales_stats['avg_per_day'])} per day (highest day {sales_stats['best_day']['date']}: {fmt_rs(sales_stats['best_day']['revenue'])} — one-time large sale)."
+            if sales_stats.get("best_day", {}).get("is_one_time_spike")
+            else f"Average sales: {fmt_rs(sales_stats['avg_per_day'])} per day; top sellers by units sold: {top_names}."
+        ),
+        f"Inventory: {inv_stats['low_count']} items are low on stock right now.",
+        f"Expenses ({exp_stats['month_label']}): {fmt_rs(exp_stats['this_month_total'])} spent, mostly on {exp_stats['biggest_category']['category'] if exp_stats.get('biggest_category') else 'fixed costs'}.",
     ]
-    lines.extend(risk_highlights)
-    lines.append(f"\nDate range used: {cov['min_date']} to {cov['max_date']}.")
-    lines.append("Data source: backend/business_ai.db (transactions, product_inventory, weekly_finance).")
-    if staleness:
-        lines.append(staleness)
+    candidates = inv_stats.get("restock_candidates", [])
+    suggestion = (
+        f"Restock {candidates[0]['product_name']} first so you don't lose sales next week."
+        if candidates
+        else "Keep your top sellers stocked and review monthly expenses in the Expenses tab."
+    )
 
     return {
-        "reply": "\n".join(lines),
+        "reply": format_owner_reply(headline, bullets, suggestion),
         "agent": "decision_coordinator",
         "data": {
-            "products": top_df["name"].tolist(),
-            "latest_month": latest_month,
-            "revenue": latest_rev,
-            "orders": latest_orders,
+            "sales": sales_stats,
+            "low_stock_count": inv_stats["low_count"],
+            "expenses": exp_stats,
             "forecast_next_week": forecast_rev,
-            "low_stock_count": low_stock_cnt,
-            "coordinator": coordinator_res,
         },
     }
 
 
 def handle_unknown_fallback() -> dict:
-    reply = (
-        "I can help with forecasts, sales history, stock and profit. Here are some questions you can ask:\n"
-        "1. 'What will my revenue be next week?' (Sales Forecast)\n"
-        "2. 'Give me a business overview' (Overview & Risks)\n"
-        "3. 'Which item sold most in October?' (Top Products)\n"
-        "4. 'Which item needs restocking?' (Inventory Restock Scan)\n"
-        "5. 'Total revenue of September' (Historical Sales Period)"
+    reply = format_owner_reply(
+        "I didn't quite catch that — here are 3 questions you can ask me:",
+        [
+            '"How are my sales?"',
+            '"What should I restock?"',
+            '"How much did I spend?"',
+        ],
+        "Pick one of the questions above or ask for a business overview.",
     )
     return {"reply": reply, "agent": "assistant", "data": None}
 
 
 def format_reply(agent, res):
     pred = res.get("prediction", {})
+    tx_filter = get_clean_tx_filter()
+    prod_filter = get_clean_product_filter()
+
     if agent == "sales":
-        period = str(res.get("period", "next week")).replace("_", " ")
-        head = f"Forecast {pred.get('metric', 'revenue')} for {period}: {res.get('unit', 'INR')} {_num(pred.get('value'))}."
-    elif agent == "customer":
-        head = f"Churn risk: {pred.get('risk_level')} (probability {pred.get('churn_probability')})."
-    elif agent == "inventory":
-        head = f"Stock risk: {pred.get('stock_risk')}. Reorder needed: {'yes' if pred.get('reorder_required') else 'no'}."
-    else:
-        head = (
-            f"Next-week revenue: {_num(pred.get('next_week_revenue'))}, "
-            f"net profit: {_num(pred.get('next_week_net_profit'))} "
-            f"({pred.get('financial_status')}, risk {pred.get('risk_level')})."
+        val = float(pred.get("value", 0))
+        stats = compute_sales_stats(tx_filter, prod_filter)
+        return format_owner_reply(
+            f"{_forecast_phrase(val, tx_filter)}.",
+            _sales_bullets_from_stats(stats),
+            "Make sure your top 3 sellers have enough stock before the weekend.",
         )
 
-    expl = res.get("explanation")
-    if isinstance(expl, list):
-        expl = ". ".join(str(e).rstrip(".") for e in expl) + "."
-    parts = [head, expl, res.get("recommended_action")]
+    if agent == "finance":
+        net_profit = float(pred.get("next_week_net_profit", 0))
+        exp_stats = compute_expenses_stats()
+        status_word = "a profit" if net_profit >= 0 else "a loss"
+        return format_owner_reply(
+            f"Expected next week (based on past trends): {status_word} of around {fmt_rs(abs(net_profit))}.",
+            [
+                f"Latest monthly expenses: {fmt_rs(exp_stats['this_month_total'])} ({exp_stats['month_label']}).",
+                f"Biggest cost: {exp_stats['biggest_category']['category']} ({fmt_rs(exp_stats['biggest_category']['total'])}) ."
+                if exp_stats.get("biggest_category")
+                else "No recurring costs logged yet.",
+            ],
+            "Keep your highest-margin items stocked and watch your largest expense category.",
+        )
 
-    if agent in ("sales", "finance"):
-        parts.append("Based on live data (weeks 31 to 44).\nData source: backend/business_ai.db (weekly_finance).")
-    elif agent == "customer":
-        parts.append("Data source: backend/business_ai.db (transactions).")
-    elif agent == "inventory":
-        parts.append("Data source: backend/business_ai.db (product_inventory).")
+    if agent == "customer":
+        return handle_customer_query()["reply"]
 
-    return "\n".join(p for p in parts if p)
+    if agent == "inventory":
+        return handle_inventory_restock()["reply"]
+
+    return handle_unknown_fallback()["reply"]
 
 
 # ------------------------------------------------------------
@@ -1114,9 +1274,25 @@ def classify_intent(message: str) -> dict:
     if is_report_intent:
         return {"intent": "report_download"}
 
-    # 3. Restock intent
-    if RESTOCK_PATTERN.search(raw_lower):
+    # 3. Restock / Low stock intent (with synonyms)
+    if RESTOCK_PATTERN.search(raw_lower) or any(
+        k in raw_lower for k in ["running low", "low on stock", "stock left", "out of stock", "need to order", "stock kam"]
+    ):
         return {"intent": "inventory_restock"}
+
+    # 3b. Slow / bad performing products
+    if any(k in raw_lower for k in ["bad performing", "worst", "not selling", "slow", "dead stock"]):
+        return {"intent": "slow_products"}
+
+    # 3c. Today / aaj sales
+    if any(k in raw_lower for k in ["today", "aaj"]):
+        return {"intent": "today_sales"}
+
+    # 3d. Hinglish shortcuts
+    if "kitna becha" in raw_lower:
+        return {"intent": "sales_summary"}
+    if "kitna kharcha" in raw_lower:
+        return {"intent": "expenses"}
 
     # 3. Stock lookup (current stock of item / most sold items / follow-up)
     if STOCK_LOOKUP_PATTERN.search(raw_lower) or any(
@@ -1125,8 +1301,33 @@ def classify_intent(message: str) -> dict:
         return {"intent": "stock_lookup"}
 
     # 4. Top products
-    if any(k in raw_lower for k in ["sold most", "best seller", "best sellers", "top product", "top products", "most sold", "top selling", "highest selling"]):
+    if any(k in raw_lower for k in ["sold most", "selling most", "selling best", "best seller", "best sellers", "top product", "top products", "most sold", "top selling", "highest selling"]):
         return {"intent": "top_products"}
+
+    # 4b. Expenses / Spend (including specific categories like rent, salary, etc.)
+    if any(
+        k in raw_lower
+        for k in [
+            "how much did i spend", "did i spend", "my expenses", "expenses",
+            "spending", "electricity", "maintenance", "rent", "salary", "marketing",
+        ]
+    ):
+        return {"intent": "expenses"}
+
+    # 4c. Profit / Earning / Income / Left after expenses (non-forecast)
+    if (
+        any(k in raw_lower for k in ["profit", "earning", "earnings", "income", "left after expenses"])
+        and not any(f in raw_lower for f in ["next week", "forecast", "predict", "will i"])
+    ):
+        return {"intent": "profit_summary"}
+
+    # 4d. Sales health ("how are my sales")
+    if any(k in raw_lower for k in ["how are my sales", "how is my sales", "how are sales", "sales doing"]):
+        return {"intent": "sales_summary"}
+
+    # 4d. Customers ("how are my customers", "repeat customers", "top customers")
+    if any(k in raw_lower for k in ["customer", "customers", "repeat buyer", "repeat buyers"]):
+        return {"intent": "customers"}
 
     # 5. Overview & risks
     if any(k in raw_lower for k in ["overview", "business overview", "summary", "give me a business overview", "business health", "risk report", "risks", "decision coordinator", "coordinator"]):
@@ -1227,6 +1428,48 @@ def chat(req: ChatRequest):
             except Exception as exc:
                 return {"reply": f"Error retrieving top products: {exc}", "agent": "top_products", "data": None}
 
+        # 4b. Expenses
+        if intent == "expenses":
+            try:
+                return handle_expenses_query(req.message)
+            except Exception:
+                return handle_unknown_fallback()
+
+        # 4b2. Slow products
+        if intent == "slow_products":
+            try:
+                return handle_slow_products()
+            except Exception:
+                return handle_unknown_fallback()
+
+        # 4b3. Profit summary
+        if intent == "profit_summary":
+            try:
+                return handle_profit_summary()
+            except Exception:
+                return handle_unknown_fallback()
+
+        # 4b4. Today sales
+        if intent == "today_sales":
+            try:
+                return handle_today_sales()
+            except Exception:
+                return handle_unknown_fallback()
+
+        # 4c. Sales Summary
+        if intent == "sales_summary":
+            try:
+                return handle_sales_health(req.message)
+            except Exception:
+                return handle_unknown_fallback()
+
+        # 4d. Customers
+        if intent == "customers":
+            try:
+                return handle_customer_query()
+            except Exception:
+                return handle_unknown_fallback()
+
         # 5. Historical
         if intent == "historical":
             try:
@@ -1253,16 +1496,13 @@ def chat(req: ChatRequest):
                 if agent == "sales" and ("one-week-ahead" in str(exc) or "next_month" in str(exc)):
                     try:
                         fallback_result = _clean(run_agent("sales", "What will my revenue be next week?"))
-                        weekly_val = fallback_result.get("prediction", {}).get("value", 0)
+                        weekly_val = float(fallback_result.get("prediction", {}).get("value", 0))
                         monthly_proj = weekly_val * 4.33
-                        reply_text = (
-                            f"Sales & Demand Forecast (1-Week Ahead):\n"
-                            f"• Predicted Next Week Revenue: INR {weekly_val:,.2f}\n"
-                            f"• Estimated Monthly Run-Rate (~4.3 weeks): INR {monthly_proj:,.2f}\n\n"
-                            f"Revenue increased across the most recent available weeks. "
-                            f"Compare this forecast with recent order volume and known promotions before making purchasing or staffing decisions.\n"
-                            f"Based on live data (weeks 31 to 44).\n"
-                            f"Data source: backend/business_ai.db (weekly_finance)."
+                        stats = compute_sales_stats(get_clean_tx_filter(), get_clean_product_filter())
+                        reply_text = format_owner_reply(
+                            f"{_forecast_phrase(weekly_val, get_clean_tx_filter())} (about {fmt_rs(monthly_proj)} for a full month).",
+                            _sales_bullets_from_stats(stats),
+                            "Keep your top 3 sellers well stocked before next week starts.",
                         )
                         return {
                             "reply": reply_text,
@@ -1274,7 +1514,7 @@ def chat(req: ChatRequest):
                         }
                     except Exception:
                         pass
-                return {"reply": f"The {agent} agent hit an error: {exc}", "agent": agent, "data": None}
+                return handle_unknown_fallback()
 
         # 8. Unknown fallback
         return handle_unknown_fallback()

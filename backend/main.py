@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from database import engine, Base
-from routes import users, products, billing, finance, agents
+from routes import users, products, billing, finance, agents, expenses
 
 # Initialize SQLite tables on startup
 Base.metadata.create_all(bind=engine)
@@ -48,6 +48,7 @@ app.include_router(finance.router)
 app.include_router(auth.router)
 app.include_router(customers.router)
 app.include_router(agents.router)
+app.include_router(expenses.router)
 
 
 @app.get("/")

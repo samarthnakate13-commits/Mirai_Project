@@ -4,7 +4,7 @@ import {
   LayoutDashboard,
   Sparkles,
   History,
-  Users,
+  Receipt,
   Package,
   LogOut,
   ShieldCheck,
@@ -40,9 +40,9 @@ export const AdminSidebar = ({ activeNav, setActiveNav }) => {
       icon: Package,
     },
     {
-      id: 'staff',
-      label: 'Staff Costs',
-      icon: Users,
+      id: 'expenses',
+      label: 'Expenses',
+      icon: Receipt,
     },
   ];
 

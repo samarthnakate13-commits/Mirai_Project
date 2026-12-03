@@ -5,7 +5,7 @@ import { DashboardView } from './DashboardView';
 import { ForecastingView } from './ForecastingView';
 import { AdminOrderHistoryView } from './AdminOrderHistoryView';
 import { StockLevelsView } from './StockLevelsView';
-import { StaffView } from './StaffView';
+import { ExpensesView } from './ExpensesView';
 import { ForecastingChatProvider } from '../context/ForecastingChatContext';
 
 export const AdminView = ({ onToast }) => {
@@ -43,9 +43,9 @@ export const AdminView = ({ onToast }) => {
             onNavigateStockLevels={navigateToStockLevels}
           />
         );
-      case 'staff':
+      case 'expenses':
         return (
-          <StaffView
+          <ExpensesView
             onToast={onToast}
             onNavigateStockLevels={navigateToStockLevels}
           />

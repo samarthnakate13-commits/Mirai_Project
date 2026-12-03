@@ -101,6 +101,7 @@ export const DashboardView = ({ onNavigateStockLevels }) => {
   const [totalOrders, setTotalOrders] = useState(0);
   const [grossProfit, setGrossProfit] = useState(null);
   const [netProfit, setNetProfit] = useState(null);
+  const [loggedExpenses, setLoggedExpenses] = useState(0);
   const [currentMonthRevenue, setCurrentMonthRevenue] = useState(null);
   const [latestLabel, setLatestLabel] = useState("Oct '26 (latest recorded)");
 
@@ -148,11 +149,22 @@ export const DashboardView = ({ onNavigateStockLevels }) => {
         setLatestLabel(`${MONTH_NAMES[mIdx]} '${yStr} (latest recorded)`);
         setCurrentMonthRevenue(latest.monthly_revenue ?? 0);
         setGrossProfit(latest.gross_profit ?? 0);
-        setNetProfit(latest.net_profit ?? 0);
+
+        let monthLoggedExpenses = 0;
+        try {
+          const monthKey = `${Number(latest.order_year)}-${String(Number(latest.order_month)).padStart(2, '0')}`;
+          const expSummary = await apiCall(`/expenses/summary?month=${monthKey}`);
+          monthLoggedExpenses = Number(expSummary?.total || 0);
+        } catch (_) {
+          monthLoggedExpenses = 0;
+        }
+        setLoggedExpenses(monthLoggedExpenses);
+        setNetProfit((latest.net_profit ?? 0) - monthLoggedExpenses);
       } else {
         setLatestLabel('No data recorded');
         setCurrentMonthRevenue(0);
         setGrossProfit(0);
+        setLoggedExpenses(0);
         setNetProfit(0);
       }
     } catch (err) {
@@ -239,7 +251,7 @@ export const DashboardView = ({ onNavigateStockLevels }) => {
       decimals: 2,
       icon: Wallet,
       iconTile: 'bg-[#FAF7F0] text-[#111111] border border-[#E3DCCB]',
-      caption: `Net profit for ${latestLabel}`,
+      caption: `after INR ${Number(loggedExpenses || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })} in logged expenses`,
     },
   ];
 

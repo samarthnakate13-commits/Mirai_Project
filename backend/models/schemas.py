@@ -1,7 +1,8 @@
-from pydantic import BaseModel, Field
-from typing import Optional, List
-from datetime import datetime
-from sqlalchemy import Column, Integer, String, Float, TIMESTAMP
+from pydantic import BaseModel, Field, field_validator
+from typing import Optional, List, Literal
+from datetime import datetime, date
+import re
+from sqlalchemy import Column, Integer, String, Float, TIMESTAMP, Date, DateTime
 from database import Base
 
 # --- SQLAlchemy Models (match real DB tables) ---
@@ -170,8 +171,8 @@ class TransactionCreate(BaseModel):
     they're distributed across the item rows so SUM(total_price)
     over an order_id gives the correct order total (no double count).
     """
-    customer_name: Optional[str] = None
-    customer_phone: Optional[str] = None
+    customer_name: str
+    customer_phone: str
     customer_city: Optional[str] = None
     customer_state: Optional[str] = None
     items: List[OrderItemIn]
@@ -180,6 +181,30 @@ class TransactionCreate(BaseModel):
     payment_value: Optional[float] = None
     payment_type: Optional[str] = None
     review_score: Optional[float] = 5.0
+
+    @field_validator("customer_name")
+    @classmethod
+    def validate_customer_name(cls, v: str) -> str:
+        if not isinstance(v, str):
+            raise ValueError("Customer name is required")
+        cleaned = v.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Customer name must be at least 2 characters")
+        if not re.fullmatch(r"[A-Za-z .-]+", cleaned):
+            raise ValueError("Customer name may only contain letters, spaces, dot and hyphen")
+        return cleaned
+
+    @field_validator("customer_phone")
+    @classmethod
+    def validate_customer_phone(cls, v: str) -> str:
+        if not isinstance(v, str):
+            raise ValueError("Customer phone is required")
+        cleaned = re.sub(r"\s+", "", v.strip())
+        if cleaned.startswith("+91"):
+            cleaned = cleaned[3:]
+        if not re.fullmatch(r"[6-9]\d{9}", cleaned):
+            raise ValueError("Customer phone must be a 10-digit Indian mobile number starting with 6-9")
+        return cleaned
 
 class OrderStatusUpdate(BaseModel):
     order_status: str  # "processing" | "shipped" | "delivered"
@@ -241,3 +266,55 @@ class FinanceCostsUpdate(BaseModel):
     marketing_cost: Optional[float] = None
     salary_cost: Optional[float] = None
     rent_cost: Optional[float] = None
+
+
+# --- Expenses Model & Schemas ---
+
+class ExpenseModel(Base):
+    __tablename__ = "expenses"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    expense_date = Column(Date, nullable=False)
+    category = Column(String, nullable=False)
+    amount = Column(Float, nullable=False)
+    note = Column(String, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+ExpenseCategoryType = Literal["Electricity", "Maintenance"]
+
+
+class ExpenseCreate(BaseModel):
+    expense_date: date
+    category: ExpenseCategoryType
+    amount: float = Field(..., gt=0)
+    note: Optional[str] = None
+
+
+class ExpenseResponse(BaseModel):
+    id: int
+    expense_date: date
+    category: str
+    amount: float
+    note: Optional[str] = None
+    created_at: datetime
+
+    class Config:
+        orm_mode = True
+
+
+class ExpenseCategorySummary(BaseModel):
+    category: str
+    total: float
+
+
+class ExpenseSummaryResponse(BaseModel):
+    month: str
+    total: float
+    count: int
+    by_category: List[ExpenseCategorySummary]
+
+
+class ExpenseMonthlyItem(BaseModel):
+    month: str
+    total: float
