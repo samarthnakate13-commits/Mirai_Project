@@ -45,15 +45,36 @@ export const CashierSidebar = ({ activeNav, setActiveNav }) => {
       <div className="flex flex-col gap-8">
         {/* Mirai Brand + Business Name line */}
         <div className="pb-5 border-b border-[#E3DCCB]">
-          <div className="flex items-center gap-3">
-            <motion.img
-              src={miraiCrest}
-              alt="Mirai Crest"
-              className="w-9 h-9 object-contain shrink-0"
-              initial={{ scale: 0.8, rotate: -12, opacity: 0 }}
-              animate={{ scale: 1, rotate: 0, opacity: 1 }}
-              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-            />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div
+              style={{
+                width: '48px',
+                height: '48px',
+                borderRadius: '50%',
+                overflow: 'hidden',
+                background: 'transparent',
+                border: 'none',
+                boxShadow: 'none',
+                opacity: 1,
+                flexShrink: 0,
+              }}
+            >
+              <img
+                src={miraiCrest}
+                alt="Mirai Crest"
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  display: 'block',
+                  border: 'none',
+                  boxShadow: 'none',
+                  background: 'transparent',
+                  opacity: 1,
+                  transform: 'scale(1.04)',
+                }}
+              />
+            </div>
             <div className="flex flex-col">
               <span
                 style={{

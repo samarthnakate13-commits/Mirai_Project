@@ -435,23 +435,36 @@ export const ForecastingView = ({ onNavigateStockLevels }) => {
         {messages.length === 0 && !loading ? (
           /* Empty State: Mirai Crest + Greeting + Description */
           <div className="my-auto flex flex-col items-center justify-center text-center px-4 py-6 max-w-xl mx-auto w-full">
-            <motion.img
-              src={miraiCrest}
-              alt="Mirai Crest"
-              className="w-16 h-16 object-contain mb-5"
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{
-                scale: 1,
+            <div
+              style={{
+                width: '64px',
+                height: '64px',
+                borderRadius: '50%',
+                overflow: 'hidden',
+                background: 'transparent',
+                border: 'none',
+                boxShadow: 'none',
                 opacity: 1,
-                y: [0, -6, 0],
+                marginBottom: '20px',
+                flexShrink: 0,
               }}
-              transition={{
-                duration: 3,
-                repeat: Infinity,
-                repeatType: 'reverse',
-                ease: 'easeInOut',
-              }}
-            />
+            >
+              <img
+                src={miraiCrest}
+                alt="Mirai Crest"
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  display: 'block',
+                  border: 'none',
+                  boxShadow: 'none',
+                  background: 'transparent',
+                  opacity: 1,
+                  transform: 'scale(1.04)',
+                }}
+              />
+            </div>
 
             <motion.h1
               initial={{ opacity: 0, y: 10 }}
@@ -517,11 +530,29 @@ export const ForecastingView = ({ onNavigateStockLevels }) => {
                   title={isCurrentStreaming ? 'Click to skip animation' : undefined}
                 >
                   {m.role === 'ai' && (
-                    <img
-                      src={miraiCrest}
-                      alt="Mirai"
-                      className="w-7 h-7 object-contain shrink-0 mt-0.5"
-                    />
+                    <div
+                      style={{
+                        width: '28px',
+                        height: '28px',
+                        borderRadius: '50%',
+                        overflow: 'hidden',
+                        background: 'transparent',
+                        flexShrink: 0,
+                        marginTop: '2px',
+                      }}
+                    >
+                      <img
+                        src={miraiCrest}
+                        alt="Mirai"
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'cover',
+                          display: 'block',
+                          transform: 'scale(1.04)',
+                        }}
+                      />
+                    </div>
                   )}
                   <div className="flex-1 min-w-0">
                     {m.agent && (
@@ -614,12 +645,28 @@ export const ForecastingView = ({ onNavigateStockLevels }) => {
                   }}
                   className="mr-auto max-w-[85%] p-4 rounded-[20px] rounded-bl-[4px] border flex items-center gap-3.5 shadow-sm font-ui"
                 >
-                  <img
-                    src={miraiCrest}
-                    alt="Mirai"
-                    className="w-6 h-6 object-contain shrink-0 animate-spin"
-                    style={{ animationDuration: '3s' }}
-                  />
+                  <div
+                    style={{
+                      width: '24px',
+                      height: '24px',
+                      borderRadius: '50%',
+                      overflow: 'hidden',
+                      background: 'transparent',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <img
+                      src={miraiCrest}
+                      alt="Mirai"
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        display: 'block',
+                        transform: 'scale(1.04)',
+                      }}
+                    />
+                  </div>
                   <div className="flex items-center gap-2.5">
                     <span className="text-sm font-medium tracking-wide">
                       {THINKING_STEPS[thinkingStep]}

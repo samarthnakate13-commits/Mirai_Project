@@ -25,6 +25,11 @@ from sqlalchemy import text
 
 from database import engine
 from routes.revenue_report import generate_revenue_report_pdf
+from routes.intent_selector import (
+    select_intent,
+    read_unmatched_queries,
+    DEFAULT_FALLBACK_CHIPS,
+)
 from routes.descriptive_stats import (
     compute_sales_stats,
     compute_inventory_stats,
@@ -964,9 +969,48 @@ def handle_expenses_query(message: str = "") -> dict:
     return {"reply": reply, "agent": "expenses", "data": exp}
 
 
-def handle_profit_summary() -> dict:
-    """This month's sales minus this month's expenses (excludes stock purchase cost)."""
+def handle_profit_summary(modifiers: Optional[Dict[str, Any]] = None) -> dict:
+    """Sales minus expenses for the requested period (excludes stock purchase cost)."""
     tx_filter = get_clean_tx_filter()
+    time_period = (modifiers or {}).get("time_period")
+
+    if time_period in ("today", "yesterday"):
+        offset_days = 0 if time_period == "today" else 1
+        target_dt = datetime.now() - timedelta(days=offset_days)
+        target_iso = target_dt.strftime("%Y-%m-%d")
+        label = f"{'Today' if offset_days == 0 else 'Yesterday'}, {target_dt.strftime('%d %b')}"
+        sales_df = _sql(
+            f"""
+            SELECT COALESCE(SUM(total_price), 0) AS total, COUNT(DISTINCT order_id) AS orders
+            FROM transactions t
+            WHERE {tx_filter} AND substr(CAST(order_date AS TEXT), 1, 10) = :d
+            """,
+            {"d": target_iso},
+        )
+        sales_val = float(sales_df.iloc[0]["total"] or 0) if not sales_df.empty else 0.0
+        orders_val = int(sales_df.iloc[0]["orders"] or 0) if not sales_df.empty else 0
+        exp_val = 0.0
+        try:
+            exp_df = _sql(
+                "SELECT COALESCE(SUM(amount), 0) AS total FROM expenses WHERE substr(CAST(expense_date AS TEXT), 1, 10) = :d",
+                {"d": target_iso},
+            )
+            if not exp_df.empty:
+                exp_val = float(exp_df.iloc[0]["total"] or 0)
+        except Exception:
+            exp_val = 0.0
+        left = sales_val - exp_val
+        reply = format_owner_reply(
+            f"Money left after expenses ({label}): {fmt_rs(left)}.",
+            [
+                f"Sales ({label}): {fmt_rs(sales_val)} across {orders_val} orders.",
+                f"Logged expenses ({label}): {fmt_rs(exp_val)}.",
+                "This does not include the cost of buying your stock.",
+            ],
+            "Check monthly profit too so fixed costs like rent and salary are included.",
+        )
+        return {"reply": reply, "agent": "finance", "data": {"period": time_period, "sales": sales_val, "expenses": exp_val, "money_left": left}}
+
     exp = compute_expenses_stats()
     ym = exp.get("month_ym") or datetime.now().strftime("%Y-%m")
     m_sales = compute_month_sales(tx_filter, ym)
@@ -983,7 +1027,65 @@ def handle_profit_summary() -> dict:
         ],
         "Compare this with your Dashboard Gross Profit to see your margin after stock costs.",
     )
-    return {"reply": reply, "agent": "finance", "data": {"sales": sales_val, "expenses": exp_val, "money_left": left}}
+    return {"reply": reply, "agent": "finance", "data": {"period": "this_month", "sales": sales_val, "expenses": exp_val, "money_left": left}}
+
+
+def handle_restock_top_products() -> dict:
+    """Restock advice focused on top-selling products by units sold."""
+    tx_filter = get_clean_tx_filter()
+    prod_filter = get_clean_product_filter()
+    sales_stats = compute_sales_stats(tx_filter, prod_filter)
+    top_3 = sales_stats.get("top_3_products", [])
+    if not top_3:
+        return handle_inventory_restock()
+
+    names = [p["name"] for p in top_3]
+    placeholders = ", ".join(f":p{i}" for i in range(len(names)))
+    params = {f"p{i}": n for i, n in enumerate(names)}
+    stock_df = _sql(
+        f"SELECT product_name, current_stock, reorder_level FROM product_inventory WHERE product_name IN ({placeholders})",
+        params,
+    )
+    stock_map = {
+        row["product_name"]: (int(row["current_stock"] or 0), int(row["reorder_level"] or 10))
+        for _, row in stock_df.iterrows()
+    }
+    bullets = []
+    need_order = []
+    for p in top_3:
+        cur, reo = stock_map.get(p["name"], (0, 10))
+        status = "low — order more" if cur <= reo else "healthy"
+        if cur <= reo:
+            need_order.append(p["name"])
+        bullets.append(f"{p['name']}: {p['qty']} units sold ({fmt_rs(p['revenue'])}), {cur} in stock ({status}).")
+
+    headline = (
+        f"Yes, consider ordering more of {need_order[0]} — it is a top seller and running low."
+        if need_order
+        else "Your top-selling items are currently well stocked, but keep an eye on them for next month."
+    )
+    suggestion = (
+        f"Prioritize restocking {', '.join(need_order)} before next month's rush."
+        if need_order
+        else "Check Stock Levels weekly to reorder your top 3 sellers before they drop below reorder level."
+    )
+    return {
+        "reply": format_owner_reply(headline, bullets, suggestion),
+        "agent": "inventory",
+        "data": {"top_products": top_3, "restock_priority": need_order},
+    }
+
+
+def handle_what_if_stub(message: str) -> dict:
+    reply = format_owner_reply(
+        "What-if scenario modeling is coming soon.",
+        [
+            "Right now I can show you your live sales, profit, expenses, and stock forecasts.",
+            "Try asking about next week's revenue forecast or your current month's profit.",
+        ],
+        "Ask \"What will my revenue be next week?\" or \"What is my profit this month?\" to see current numbers.",
+    )
+    return {"reply": reply, "agent": "what_if", "data": {"stub": True, "query": message}}
 
 
 def handle_today_sales() -> dict:
@@ -1097,17 +1199,31 @@ def handle_overview() -> dict:
     }
 
 
-def handle_unknown_fallback() -> dict:
+def handle_unknown_fallback(suggestions: Optional[List[str]] = None) -> dict:
+    chips = suggestions or DEFAULT_FALLBACK_CHIPS
     reply = format_owner_reply(
-        "I didn't quite catch that — here are 3 questions you can ask me:",
-        [
-            '"How are my sales?"',
-            '"What should I restock?"',
-            '"How much did I spend?"',
-        ],
-        "Pick one of the questions above or ask for a business overview.",
+        "I didn't quite catch that — here are 5 questions you can ask me:",
+        [f'"{q}"' for q in chips],
+        "Tap any suggestion below or ask about sales, profit, expenses, or stock.",
     )
-    return {"reply": reply, "agent": "assistant", "data": None}
+    return {"reply": reply, "agent": "assistant", "suggestions": chips, "data": {"suggestions": chips}}
+
+
+def handle_ambiguous_intent(intent_info: Dict[str, Any]) -> dict:
+    options = intent_info.get("options", [])
+    chips = intent_info.get("suggestions", [])
+    bullets = [f"{opt['label']}: \"{opt['query']}\"" for opt in options]
+    reply = format_owner_reply(
+        "Did you mean:",
+        bullets,
+        "Tap one of the suggestions below to continue.",
+    )
+    return {
+        "reply": reply,
+        "agent": "assistant",
+        "suggestions": chips,
+        "data": {"options": options, "suggestions": chips},
+    }
 
 
 def format_reply(agent, res):
@@ -1243,19 +1359,29 @@ def handle_report_download(message: str) -> dict:
 
 
 # ------------------------------------------------------------
-# Intent Classification Engine
+# Intent Classification Engine (Scoring-Based)
 # ------------------------------------------------------------
-def classify_intent(message: str) -> dict:
-    raw = message.strip()
+def _get_db_entities() -> tuple[List[str], List[str]]:
+    try:
+        df = _sql(
+            f"SELECT DISTINCT product_name, category FROM product_inventory p WHERE {get_clean_product_filter('p')}"
+        )
+        products = [str(x) for x in df["product_name"].dropna().tolist()]
+        categories = [str(x) for x in df["category"].dropna().tolist()]
+        return products, categories
+    except Exception:
+        return [], []
+
+
+def classify_intent(message: str, log_misses: bool = True) -> dict:
+    raw = (message or "").strip()
     raw_lower = raw.lower()
 
     # 1. Greeting & Smalltalk regex
     if GREETING_PATTERN.match(raw):
-        return {"intent": "greeting"}
+        return {"intent": "greeting", "modifiers": {}}
 
     # 2. Report download intent
-    # Match: "download", "export", "pdf", "report" together with revenue/sales/business
-    # e.g. "download last month's revenue", "give me a PDF report", "export sales report for August", "download August report"
     is_report_intent = False
     if "pdf" in raw_lower:
         is_report_intent = True
@@ -1272,103 +1398,89 @@ def classify_intent(message: str) -> dict:
         is_report_intent = True
 
     if is_report_intent:
-        return {"intent": "report_download"}
+        return {"intent": "report_download", "modifiers": {}}
 
-    # 3. Restock / Low stock intent (with synonyms)
-    if RESTOCK_PATTERN.search(raw_lower) or any(
-        k in raw_lower for k in ["running low", "low on stock", "stock left", "out of stock", "need to order", "stock kam"]
-    ):
-        return {"intent": "inventory_restock"}
-
-    # 3b. Slow / bad performing products
-    if any(k in raw_lower for k in ["bad performing", "worst", "not selling", "slow", "dead stock"]):
-        return {"intent": "slow_products"}
-
-    # 3c. Today / aaj sales
-    if any(k in raw_lower for k in ["today", "aaj"]):
-        return {"intent": "today_sales"}
-
-    # 3d. Hinglish shortcuts
-    if "kitna becha" in raw_lower:
-        return {"intent": "sales_summary"}
-    if "kitna kharcha" in raw_lower:
-        return {"intent": "expenses"}
-
-    # 3. Stock lookup (current stock of item / most sold items / follow-up)
-    if STOCK_LOOKUP_PATTERN.search(raw_lower) or any(
-        kw in raw_lower for kw in ["how much stock", "is left", "stock of these", "stock of those", "stock of them"]
-    ):
-        return {"intent": "stock_lookup"}
-
-    # 4. Top products
-    if any(k in raw_lower for k in ["sold most", "selling most", "selling best", "best seller", "best sellers", "top product", "top products", "most sold", "top selling", "highest selling"]):
-        return {"intent": "top_products"}
-
-    # 4b. Expenses / Spend (including specific categories like rent, salary, etc.)
-    if any(
-        k in raw_lower
-        for k in [
-            "how much did i spend", "did i spend", "my expenses", "expenses",
-            "spending", "electricity", "maintenance", "rent", "salary", "marketing",
-        ]
-    ):
-        return {"intent": "expenses"}
-
-    # 4c. Profit / Earning / Income / Left after expenses (non-forecast)
+    # 3. Specific product stock lookup / follow-up (unless asking about top/most-sold restock)
     if (
-        any(k in raw_lower for k in ["profit", "earning", "earnings", "income", "left after expenses"])
-        and not any(f in raw_lower for f in ["next week", "forecast", "predict", "will i"])
-    ):
-        return {"intent": "profit_summary"}
+        STOCK_LOOKUP_PATTERN.search(raw_lower)
+        or any(kw in raw_lower for kw in ["how much stock", "is left", "stock of these", "stock of those", "stock of them"])
+    ) and not any(k in raw_lower for k in ["increase stock", "most sold", "running low", "low on stock"]):
+        return {"intent": "stock_lookup", "modifiers": {}}
 
-    # 4d. Sales health ("how are my sales")
-    if any(k in raw_lower for k in ["how are my sales", "how is my sales", "how are sales", "sales doing"]):
-        return {"intent": "sales_summary"}
+    # 4. Scoring-based intent selection
+    db_products, db_categories = _get_db_entities()
+    selection = select_intent(
+        raw,
+        db_products=db_products,
+        db_categories=db_categories,
+        log_misses=log_misses,
+    )
+    selected = selection["intent"]
+    modifiers = selection.get("modifiers", {})
 
-    # 4d. Customers ("how are my customers", "repeat customers", "top customers")
-    if any(k in raw_lower for k in ["customer", "customers", "repeat buyer", "repeat buyers"]):
-        return {"intent": "customers"}
+    if selected == "ambiguous":
+        return {
+            "intent": "ambiguous",
+            "options": selection.get("options", []),
+            "suggestions": selection.get("suggestions", []),
+            "modifiers": modifiers,
+        }
 
-    # 5. Overview & risks
-    if any(k in raw_lower for k in ["overview", "business overview", "summary", "give me a business overview", "business health", "risk report", "risks", "decision coordinator", "coordinator"]):
-        return {"intent": "overview"}
+    if selected == "unknown":
+        return {
+            "intent": "unknown",
+            "suggestions": selection.get("suggestions", DEFAULT_FALLBACK_CHIPS),
+            "modifiers": modifiers,
+        }
 
-    # 6. Historical period / sales
-    has_period = parse_query_period(raw) is not None
-    if has_period or any(k in raw_lower for k in ["total sales", "total revenue", "revenue of", "sales of", "sales in", "past sales", "sales history", "all time sales"]):
-        # Disambiguate from future forecast
-        if not any(f in raw_lower for f in ["next week", "forecast", "will i", "what will"]):
-            return {"intent": "historical"}
+    if selected == "sales":
+        if parse_query_period(raw) is not None or any(
+            k in raw_lower for k in ["total sales", "total revenue", "revenue of", "sales of", "sales in", "past sales", "sales history", "all time sales"]
+        ):
+            return {"intent": "historical", "modifiers": modifiers, "scored_intent": "sales"}
+        return {"intent": "sales_summary", "modifiers": modifiers, "scored_intent": "sales"}
 
-    # 7. Forecast
-    forecast_signals = ["forecast", "predict", "future", "next week", "next month", "will i", "what will", "upcoming", "demand"]
-    metric_signals = ["revenue", "sales", "profit", "margin", "loss", "churn", "retention", "demand"]
+    if selected == "profit":
+        return {"intent": "profit_summary", "modifiers": modifiers, "scored_intent": "profit"}
 
-    if any(sig in raw_lower for sig in forecast_signals) or any(sig in raw_lower for sig in metric_signals):
+    if selected == "expenses":
+        return {"intent": "expenses", "modifiers": modifiers, "scored_intent": "expenses"}
+
+    if selected == "rent_share":
+        return {"intent": "rent_share", "modifiers": modifiers, "scored_intent": "rent_share"}
+
+    if selected == "inventory_low_stock":
+        return {"intent": "inventory_restock", "modifiers": modifiers, "scored_intent": "inventory_low_stock"}
+
+    if selected == "restock_advice":
+        return {"intent": "restock_advice", "modifiers": modifiers, "scored_intent": "restock_advice"}
+
+    if selected == "top_products":
+        return {"intent": "top_products", "modifiers": modifiers, "scored_intent": "top_products"}
+
+    if selected == "bad_products":
+        return {"intent": "slow_products", "modifiers": modifiers, "scored_intent": "bad_products"}
+
+    if selected == "top_customers":
+        return {"intent": "customers", "modifiers": modifiers, "scored_intent": "top_customers"}
+
+    if selected == "today_summary":
+        return {"intent": "today_sales", "modifiers": modifiers, "scored_intent": "today_summary"}
+
+    if selected == "overview":
+        return {"intent": "overview", "modifiers": modifiers, "scored_intent": "overview"}
+
+    if selected == "what_if":
+        return {"intent": "what_if", "modifiers": modifiers, "scored_intent": "what_if"}
+
+    if selected == "forecast":
         if any(w in raw_lower for w in ["profit", "margin", "loss", "cost", "expense", "finance"]):
-            return {"intent": "forecast", "agent": "finance"}
+            return {"intent": "forecast", "agent": "finance", "modifiers": modifiers, "scored_intent": "forecast"}
         if any(w in raw_lower for w in ["churn", "retention", "customer"]):
-            return {"intent": "forecast", "agent": "customer"}
-        return {"intent": "forecast", "agent": "sales"}
+            return {"intent": "forecast", "agent": "customer", "modifiers": modifiers, "scored_intent": "forecast"}
+        return {"intent": "forecast", "agent": "sales", "modifiers": modifiers, "scored_intent": "forecast"}
 
-    # PART 6: FUZZY KEYWORD MATCHING BEFORE FALLBACK
-    if any(w in raw_lower for w in ["restock", "reorder"]):
-        return {"intent": "inventory_restock"}
-    if "stock" in raw_lower:
-        return {"intent": "stock_lookup"}
-    if any(w in raw_lower for w in ["sold", "seller"]):
-        return {"intent": "top_products"}
-    if any(w in raw_lower for w in ["sales", "revenue"]):
-        return {"intent": "historical"}
-    if any(w in raw_lower for w in ["profit", "margin"]):
-        return {"intent": "forecast", "agent": "finance"}
-    if any(w in raw_lower for w in ["forecast", "predict"]):
-        return {"intent": "forecast", "agent": "sales"}
-    if any(w in raw_lower for w in ["overview", "risk"]):
-        return {"intent": "overview"}
-
-    # 8. Last Resort: Unknown
-    return {"intent": "unknown"}
+    return {"intent": "unknown", "suggestions": DEFAULT_FALLBACK_CHIPS, "modifiers": modifiers}
 
 
 # ------------------------------------------------------------
@@ -1407,9 +1519,18 @@ def chat(req: ChatRequest):
             except Exception as exc:
                 return {"reply": f"Error preparing revenue report: {exc}", "agent": "report_download", "data": None}
 
-        # 2. Inventory Restock
+        # 2. Inventory Restock / Low Stock
         if intent == "inventory_restock":
             try:
+                return handle_inventory_restock()
+            except Exception as exc:
+                return {"reply": f"Error scanning inventory: {exc}", "agent": "inventory_restock", "data": None}
+
+        # 2b. Restock Advice (uses top_products when asked about most sold items)
+        if intent == "restock_advice":
+            try:
+                if intent_info.get("modifiers", {}).get("use_top_products"):
+                    return handle_restock_top_products()
                 return handle_inventory_restock()
             except Exception as exc:
                 return {"reply": f"Error scanning inventory: {exc}", "agent": "inventory_restock", "data": None}
@@ -1428,10 +1549,16 @@ def chat(req: ChatRequest):
             except Exception as exc:
                 return {"reply": f"Error retrieving top products: {exc}", "agent": "top_products", "data": None}
 
-        # 4b. Expenses
+        # 4b. Expenses & Rent Share
         if intent == "expenses":
             try:
                 return handle_expenses_query(req.message)
+            except Exception:
+                return handle_unknown_fallback()
+
+        if intent == "rent_share":
+            try:
+                return handle_expenses_query("rent")
             except Exception:
                 return handle_unknown_fallback()
 
@@ -1442,10 +1569,10 @@ def chat(req: ChatRequest):
             except Exception:
                 return handle_unknown_fallback()
 
-        # 4b3. Profit summary
+        # 4b3. Profit summary (period-aware via modifiers)
         if intent == "profit_summary":
             try:
-                return handle_profit_summary()
+                return handle_profit_summary(intent_info.get("modifiers"))
             except Exception:
                 return handle_unknown_fallback()
 
@@ -1516,13 +1643,27 @@ def chat(req: ChatRequest):
                         pass
                 return handle_unknown_fallback()
 
-        # 8. Unknown fallback
-        return handle_unknown_fallback()
+        # 7b. What-if stub
+        if intent == "what_if":
+            return handle_what_if_stub(req.message)
+
+        # 8. Ambiguous ("Did you mean:")
+        if intent == "ambiguous":
+            return handle_ambiguous_intent(intent_info)
+
+        # 9. Unknown fallback with clickable chips
+        return handle_unknown_fallback(intent_info.get("suggestions"))
     except HTTPException:
         raise
     except Exception as exc:
         logger.error(f"Chat execution error: {exc}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Internal agent error: {str(exc)}")
+
+
+@router.get("/unmatched")
+def get_unmatched_queries():
+    queries = read_unmatched_queries()
+    return {"count": len(queries), "queries": queries}
 
 
 @router.get("/report/revenue")

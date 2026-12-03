@@ -18,7 +18,7 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { apiCall } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import { RegisterForm } from './RegisterForm';
-import { PixelBlockBackground } from './PixelBlockBackground';
+import { VantaBirdsBackground } from './VantaBirdsBackground';
 
 // Dedicated stylesheet
 import './LoginPage.css';
@@ -234,9 +234,9 @@ export const LoginPage = ({ onSuccessToast }) => {
       className="login-root"
     >
       {/* =======================================================================
-          Animated Pixel-Block Background (top-right anchored, cream left)
+          Vanta BIRDS Background (Right side only, behind login card)
           ======================================================================= */}
-      <PixelBlockBackground />
+      <VantaBirdsBackground />
 
       {/* =======================================================================
           TOP NAVIGATION BAR (Sequence 2: 0.5s fade down)

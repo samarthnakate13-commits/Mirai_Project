@@ -140,7 +140,7 @@ const CategoryDonut = ({
       : 100;
 
   return (
-    <div className="w-full max-w-[150px] aspect-square mx-auto relative flex items-center justify-center">
+    <div className="w-full max-w-[180px] aspect-square mx-auto relative flex items-center justify-center">
       <svg viewBox="-10 -10 140 140" className="w-full h-full overflow-visible">
         {total <= 0 ? (
           <circle
@@ -1076,71 +1076,73 @@ export const ExpensesView = ({ onNavigateStockLevels, onToast }) => {
             </div>
           </div>
 
-          <div className="my-2 flex items-center justify-center">
-            <CategoryDonut
-              electricityTotal={electricityTotal}
-              maintenanceTotal={maintenanceTotal}
-              total={summaryTotal}
-              drawn={chartDrawn}
-              hoveredCategory={hoveredCategory}
-              onHoverCategory={setHoveredCategory}
-              resetKey={selectedMonth}
-            />
-          </div>
+          <div className="flex-1 flex flex-col justify-between py-2 gap-4">
+            <div className="my-2 flex items-center justify-center">
+              <CategoryDonut
+                electricityTotal={electricityTotal}
+                maintenanceTotal={maintenanceTotal}
+                total={summaryTotal}
+                drawn={chartDrawn}
+                hoveredCategory={hoveredCategory}
+                onHoverCategory={setHoveredCategory}
+                resetKey={selectedMonth}
+              />
+            </div>
 
-          <div className="flex flex-col gap-2 pb-2">
-            {[
-              { name: 'Electricity', total: electricityTotal, barColor: '#D9541E' },
-              { name: 'Maintenance', total: maintenanceTotal, barColor: '#111111' },
-            ].map((cat) => {
-              const pct = summaryTotal > 0 ? Math.round((cat.total / summaryTotal) * 100) : 0;
-              const isHighlighted = hoveredCategory === cat.name;
-              const isDimmed = hoveredCategory && !isHighlighted;
-              return (
-                <div
-                  key={cat.name}
-                  onMouseEnter={() => summaryTotal > 0 && setHoveredCategory(cat.name)}
-                  onMouseLeave={() => setHoveredCategory(null)}
-                  style={{ opacity: isDimmed ? 0.6 : 1, transition: 'opacity 200ms ease' }}
-                  className={`space-y-1 rounded-[10px] p-1.5 -mx-1.5 cursor-pointer transition-colors ${
-                    isHighlighted ? 'bg-[#FAF7F0]' : ''
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#111111] flex items-center gap-1.5">
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: cat.barColor }}
-                      />
-                      <span>{cat.name}</span>
-                    </span>
-                    <div className="flex items-center gap-2 tabular-nums">
-                      <span className="text-[11px] font-semibold text-[#6B665C]">{pct}%</span>
-                      <span className="font-bold text-[#111111]">
-                        <AnimatedCounter
-                          value={cat.total}
-                          prefix="₹"
-                          decimals={0}
-                          resetKey={selectedMonth}
+            <div className="flex flex-col gap-3 pb-1">
+              {[
+                { name: 'Electricity', total: electricityTotal, barColor: '#D9541E' },
+                { name: 'Maintenance', total: maintenanceTotal, barColor: '#111111' },
+              ].map((cat) => {
+                const pct = summaryTotal > 0 ? Math.round((cat.total / summaryTotal) * 100) : 0;
+                const isHighlighted = hoveredCategory === cat.name;
+                const isDimmed = hoveredCategory && !isHighlighted;
+                return (
+                  <div
+                    key={cat.name}
+                    onMouseEnter={() => summaryTotal > 0 && setHoveredCategory(cat.name)}
+                    onMouseLeave={() => setHoveredCategory(null)}
+                    style={{ opacity: isDimmed ? 0.6 : 1, transition: 'opacity 200ms ease' }}
+                    className={`space-y-1 rounded-[10px] p-1.5 -mx-1.5 cursor-pointer transition-colors ${
+                      isHighlighted ? 'bg-[#FAF7F0]' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-[#111111] flex items-center gap-1.5">
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: cat.barColor }}
                         />
+                        <span>{cat.name}</span>
                       </span>
+                      <div className="flex items-center gap-2 tabular-nums">
+                        <span className="text-[11px] font-semibold text-[#6B665C]">{pct}%</span>
+                        <span className="font-bold text-[#111111]">
+                          <AnimatedCounter
+                            value={cat.total}
+                            prefix="₹"
+                            decimals={0}
+                            resetKey={selectedMonth}
+                          />
+                        </span>
+                      </div>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-[#FAF7F0] border border-[#E3DCCB] overflow-hidden">
+                      <div
+                        style={{
+                          width: chartDrawn ? `${pct}%` : '0%',
+                          backgroundColor: cat.barColor,
+                          transition: prefersReducedMotion()
+                            ? 'none'
+                            : 'width 800ms cubic-bezier(0.22, 1, 0.36, 1)',
+                        }}
+                        className="h-full rounded-full"
+                      />
                     </div>
                   </div>
-                  <div className="w-full h-2 rounded-full bg-[#FAF7F0] border border-[#E3DCCB] overflow-hidden">
-                    <div
-                      style={{
-                        width: chartDrawn ? `${pct}%` : '0%',
-                        backgroundColor: cat.barColor,
-                        transition: prefersReducedMotion()
-                          ? 'none'
-                          : 'width 800ms cubic-bezier(0.22, 1, 0.36, 1)',
-                      }}
-                      className="h-full rounded-full"
-                    />
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
 
           <div className="mt-auto pt-3 border-t border-[#E3DCCB] flex items-center justify-between text-xs">

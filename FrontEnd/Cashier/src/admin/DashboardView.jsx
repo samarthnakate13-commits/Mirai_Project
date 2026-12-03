@@ -385,10 +385,10 @@ export const DashboardView = ({ onNavigateStockLevels }) => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
           {/* Left Column: Solid Ink Current Month Revenue Card */}
-          <div className="lg:col-span-4 space-y-4">
-            <div className="p-6 rounded-[22px] bg-[#111111] text-[#F3EEE3] shadow-md relative overflow-hidden">
+          <div className="lg:col-span-4 flex">
+            <div className="w-full h-full flex flex-col justify-center p-6 rounded-[22px] bg-[#111111] text-[#F3EEE3] shadow-md relative overflow-hidden">
               <div className="flex items-center justify-between text-[#FAF7F0]/70 text-xs font-bold uppercase tracking-wider mb-2 font-ui">
                 <span className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-[#D9541E] animate-pulse shrink-0" />
@@ -418,16 +418,6 @@ export const DashboardView = ({ onNavigateStockLevels }) => {
                   </p>
                 </>
               )}
-            </div>
-
-            <div className="p-4 rounded-[18px] bg-[#FAF7F0] border border-[#E3DCCB] text-[#111111] text-xs space-y-1 font-ui">
-              <div className="font-bold text-[#111111] flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#D9541E]" />
-                Real-Time Financial Sync
-              </div>
-              <p className="text-[#6B665C] text-[11.5px] leading-relaxed">
-                Sales automatically roll up from cashier billing transactions into monthly financial totals.
-              </p>
             </div>
           </div>
 

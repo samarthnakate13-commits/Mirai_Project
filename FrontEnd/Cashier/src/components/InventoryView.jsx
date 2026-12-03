@@ -256,14 +256,14 @@ export const InventoryView = ({ onToast }) => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-[#FAF7F0] border-b border-[#E3DCCB] text-[12px] font-bold text-[#6B665C] uppercase tracking-[0.08em] font-ui">
-                  <th className="py-4 px-6">PRODUCT ID</th>
-                  <th className="py-4 px-5">PRODUCT NAME</th>
-                  <th className="py-4 px-5">CATEGORY</th>
-                  <th className="py-4 px-5">STOCK</th>
-                  <th className="py-4 px-5">REORDER LEVEL</th>
-                  <th className="py-4 px-5">SELLING PRICE</th>
-                  <th className="py-4 px-5">LOCATION</th>
-                  <th className="py-4 px-6 text-right">ACTIONS</th>
+                  <th className="py-4 px-6 whitespace-nowrap">PRODUCT ID</th>
+                  <th className="py-4 px-5 whitespace-nowrap">PRODUCT NAME</th>
+                  <th className="py-4 px-5 whitespace-nowrap">CATEGORY</th>
+                  <th className="py-4 px-5 whitespace-nowrap min-w-[130px]">STOCK</th>
+                  <th className="py-4 px-5 whitespace-nowrap">REORDER LEVEL</th>
+                  <th className="py-4 px-5 whitespace-nowrap">SELLING PRICE</th>
+                  <th className="py-4 px-5 whitespace-nowrap">LOCATION</th>
+                  <th className="py-4 px-6 text-right whitespace-nowrap">ACTIONS</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EFE9DA] text-[15px] font-ui">
@@ -309,28 +309,28 @@ export const InventoryView = ({ onToast }) => {
                             0 = solid orange pill with white text + subtle pulse
                             < 5 = orange-tinted pill
                             healthy = cream pill with ink text */}
-                        <td className="py-4.5 px-5">
+                        <td className="py-4.5 px-5 align-middle whitespace-nowrap">
                           {stock === 0 ? (
                             <motion.span
                               animate={{ scale: [1, 1.05, 1] }}
                               transition={{ duration: 1.2, times: [0, 0.5, 1], ease: 'easeInOut' }}
-                              className="inline-flex items-center px-3 py-1 rounded-full bg-[#D9541E] text-white text-[12px] font-bold shadow-sm"
+                              className="inline-flex items-center justify-center whitespace-nowrap min-w-[90px] px-3.5 py-1 rounded-full bg-[#D9541E] text-white text-[12px] font-bold shadow-sm"
                             >
                               0 units
                             </motion.span>
                           ) : stock < 5 ? (
-                            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[rgba(217,84,30,0.12)] border border-[rgba(217,84,30,0.25)] text-[#D9541E] text-[12px] font-bold">
+                            <span className="inline-flex items-center justify-center whitespace-nowrap min-w-[90px] px-3.5 py-1 rounded-full bg-[rgba(217,84,30,0.12)] border border-[rgba(217,84,30,0.25)] text-[#D9541E] text-[12px] font-bold">
                               {stock} units
                             </span>
                           ) : (
-                            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#FAF7F0] border border-[#E3DCCB] text-[#111111] text-[12px] font-semibold">
+                            <span className="inline-flex items-center justify-center whitespace-nowrap min-w-[90px] px-3.5 py-1 rounded-full bg-[#FAF7F0] border border-[#E3DCCB] text-[#111111] text-[12px] font-semibold">
                               {stock} units
                             </span>
                           )}
                         </td>
 
                         {/* Reorder Level */}
-                        <td className="py-4.5 px-5 font-semibold text-[#6B665C] tabular-nums">
+                        <td className="py-4.5 px-5 align-middle whitespace-nowrap font-semibold text-[#6B665C] tabular-nums">
                           {prod.reorder_level ?? 10} units
                         </td>
 

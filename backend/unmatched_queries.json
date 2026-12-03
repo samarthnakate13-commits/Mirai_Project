@@ -1,0 +1,26 @@
+[
+  {
+    "text": "asdfghjkl qwerty",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-03T16:26:28.788270+00:00"
+  },
+  {
+    "text": "asdfghjkl qwerty",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-03T16:26:58.520478+00:00"
+  },
+  {
+    "text": "Give me the last month's",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-03T16:28:55.714681+00:00"
+  },
+  {
+    "text": "You made last month's report",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-03T16:29:15.594773+00:00"
+  }
+]
