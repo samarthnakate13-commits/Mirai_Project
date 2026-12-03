@@ -19,3 +19,4 @@ invoices/
 
 # Editor
 .vscode/
+business_ai_backup_*.db

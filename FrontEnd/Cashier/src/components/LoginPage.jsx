@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   User,
   Lock,
@@ -18,14 +18,15 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { apiCall } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import { RegisterForm } from './RegisterForm';
-import { FloatingParts } from './FloatingParts';
+import { PixelBlockBackground } from './PixelBlockBackground';
 
 // Dedicated stylesheet
 import './LoginPage.css';
 
 // Assets
-import miraiCrest from '../assets/logo-crest.png';
-import collageImg from '../assets/collage.png';
+import miraiCrest from '../assets/logo-crest.webp';
+import heroVideoSrc from '../assets/gemini_generated_video_72fbd1aa.mp4';
+import heroVideoPoster from '../assets/hero-video-poster.webp';
 
 export const LoginPage = ({ onSuccessToast }) => {
   const { loginUser } = useAuth();
@@ -71,28 +72,37 @@ export const LoginPage = ({ onSuccessToast }) => {
     setMousePos({ x, y });
   };
 
-  // Animated forecast count up starting at 2.35s when card pops in
-  const [countNumber, setCountNumber] = useState(0);
+  // Hero video playback: wait for fonts, pause when hidden or reduced-motion
+  const heroVideoRef = useRef(null);
+  const [heroVideoFailed, setHeroVideoFailed] = useState(false);
+  const [fontsReady, setFontsReady] = useState(false);
+
   useEffect(() => {
-    if (prefersReducedMotion) {
-      setCountNumber(1.1);
-      return;
+    let cancelled = false;
+    const readyPromise =
+      document.fonts && document.fonts.ready
+        ? document.fonts.ready.catch(() => {})
+        : Promise.resolve();
+    readyPromise.then(() => {
+      if (!cancelled) {
+        setFontsReady(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const video = heroVideoRef.current;
+    if (!video || heroVideoFailed || !fontsReady) return;
+
+    if (prefersReducedMotion || !isPageVisible) {
+      video.pause();
+    } else {
+      video.play().catch(() => {});
     }
-    const timer = setTimeout(() => {
-      let current = 0;
-      const interval = setInterval(() => {
-        current += 0.1;
-        if (current >= 1.1) {
-          setCountNumber(1.1);
-          clearInterval(interval);
-        } else {
-          setCountNumber(Number(current.toFixed(1)));
-        }
-      }, 50);
-      return () => clearInterval(interval);
-    }, 2350);
-    return () => clearTimeout(timer);
-  }, [prefersReducedMotion]);
+  }, [fontsReady, prefersReducedMotion, isPageVisible, heroVideoFailed]);
 
   // Handle Login Submit (identical endpoint, payload, role validation and redirects)
   const handleLoginSubmit = async (e) => {
@@ -224,9 +234,9 @@ export const LoginPage = ({ onSuccessToast }) => {
       className="login-root"
     >
       {/* =======================================================================
-          FIX 3: Floating Background Isometric Parts (Right 60%, individual motion)
+          Animated Pixel-Block Background (top-right anchored, cream left)
           ======================================================================= */}
-      <FloatingParts mousePos={mousePos} isPageVisible={isPageVisible} />
+      <PixelBlockBackground />
 
       {/* =======================================================================
           TOP NAVIGATION BAR (Sequence 2: 0.5s fade down)
@@ -242,6 +252,7 @@ export const LoginPage = ({ onSuccessToast }) => {
           <img
             src={miraiCrest}
             alt="Mirai Crest"
+            decoding="async"
             className="login-logo-crest"
           />
           <div className="login-logo-text">
@@ -284,8 +295,7 @@ export const LoginPage = ({ onSuccessToast }) => {
           ======================================================================= */}
       <main className="login-main">
         {/* -------------------------------------------------------------------
-            FIX 1: LEFT COLUMN: Aligned to TOP, headline + paragraph moved up,
-            collage panel fills all remaining vertical space down to footer
+            LEFT PANEL (58%): Hero headline, paragraph & collage
             ------------------------------------------------------------------- */}
         <div className="login-left-col">
           {/* Main Headline in EXACTLY 2 lines using explicit <br> and word reveal */}
@@ -370,7 +380,7 @@ export const LoginPage = ({ onSuccessToast }) => {
             Transform your store operations with smart sales prediction, automated inventory tracking, instant billing POS, and real-time customer insights designed specifically for growing MSMEs.
           </motion.p>
 
-          {/* Sequence 6: Collage Panel & Orange offset block slide up at 1.8s */}
+          {/* Framed Hero Card & Orange offset block (video inside, clipped to rounded corners) */}
           <motion.div
             initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 28 }}
             animate={{ opacity: 1, y: 0 }}
@@ -385,100 +395,22 @@ export const LoginPage = ({ onSuccessToast }) => {
               className="login-collage-offset-block"
             />
 
-            {/* Framed Collage Container */}
+            {/* Framed Card Container (#FDFDFD interior matching video corners) */}
             <div className="login-collage-frame">
-              <img
-                src={collageImg}
-                alt="Business Intelligence Analytics Collage"
-                className="login-collage-img"
-              />
+              {!heroVideoFailed && (
+                <video
+                  ref={heroVideoRef}
+                  src={heroVideoSrc}
+                  poster={heroVideoPoster}
+                  muted
+                  loop
+                  playsInline
+                  preload="auto"
+                  onError={() => setHeroVideoFailed(true)}
+                  className="login-hero-video"
+                />
+              )}
             </div>
-
-            {/* Sequence 7: Floating Card 1: Next week forecast pops in at 2.2s */}
-            <motion.div
-              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.82 }}
-              animate={
-                prefersReducedMotion || !isPageVisible
-                  ? { opacity: 1, scale: 1, y: 0 }
-                  : { opacity: 1, scale: 1, y: [-5, 5, -5] }
-              }
-              transition={
-                prefersReducedMotion || !isPageVisible
-                  ? { duration: 0.4, delay: 2.20 }
-                  : {
-                      scale: { duration: 0.45, delay: 2.20, ease: [0.34, 1.56, 0.64, 1] },
-                      opacity: { duration: 0.35, delay: 2.20 },
-                      y: { duration: 4.5, repeat: Infinity, ease: 'easeInOut', delay: 2.65 },
-                    }
-              }
-              className="login-floating-card-forecast"
-            >
-              <div className="login-fc-title">
-                Next week forecast
-              </div>
-              <div className="login-fc-num">
-                ₹{countNumber} L
-              </div>
-              <div className="login-fc-bars">
-                {[35, 55, 45, 75, 95].map((val, idx) => (
-                  <motion.div
-                    key={idx}
-                    initial={prefersReducedMotion ? { height: `${val}%` } : { height: 0 }}
-                    animate={{ height: `${val}%` }}
-                    transition={{
-                      duration: 0.5,
-                      delay: 2.35 + idx * 0.08,
-                      ease: 'easeOut',
-                    }}
-                    className={`login-fc-bar ${idx === 4 ? 'active' : ''}`}
-                  />
-                ))}
-              </div>
-            </motion.div>
-
-            {/* Sequence 7: Floating Card 2: Today at the store pops in at 2.35s */}
-            <motion.div
-              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.82 }}
-              animate={
-                prefersReducedMotion || !isPageVisible
-                  ? { opacity: 1, scale: 1, y: 0 }
-                  : { opacity: 1, scale: 1, y: [5, -5, 5] }
-              }
-              transition={
-                prefersReducedMotion || !isPageVisible
-                  ? { duration: 0.4, delay: 2.35 }
-                  : {
-                      scale: { duration: 0.45, delay: 2.35, ease: [0.34, 1.56, 0.64, 1] },
-                      opacity: { duration: 0.35, delay: 2.35 },
-                      y: { duration: 5.0, repeat: Infinity, ease: 'easeInOut', delay: 2.80 },
-                    }
-              }
-              className="login-floating-card-store"
-            >
-              <div className="login-store-title">
-                Today at the store
-              </div>
-              <div>
-                {[
-                  '42 bills generated',
-                  'Restock alert: Sugar 5kg',
-                  'Top seller: Basmati Rice',
-                ].map((item, idx) => (
-                  <motion.div
-                    key={idx}
-                    initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.35, delay: 2.50 + idx * 0.12 }}
-                    className="login-store-item"
-                  >
-                    <div className="login-store-check">
-                      <Check style={{ width: 10, height: 10, strokeWidth: 3 }} />
-                    </div>
-                    <span>{item}</span>
-                  </motion.div>
-                ))}
-              </div>
-            </motion.div>
           </motion.div>
         </div>
 
@@ -739,7 +671,7 @@ export const LoginPage = ({ onSuccessToast }) => {
             >
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '16px', marginBottom: '16px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <img src={miraiCrest} alt="" style={{ height: '36px', width: 'auto', objectFit: 'contain' }} />
+                  <img src={miraiCrest} alt="" decoding="async" style={{ height: '36px', width: 'auto', objectFit: 'contain' }} />
                   <h3 style={{ fontFamily: 'Instrument Serif, Georgia, serif', fontSize: '28px', color: '#111111', margin: 0, lineHeight: 1.1 }}>
                     {modalData.title}
                   </h3>

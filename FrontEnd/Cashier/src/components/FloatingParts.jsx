@@ -63,9 +63,9 @@ export const PARTS_CONFIG = [
   },
   {
     id: 'part-11',
-    name: 'Cube block (peeking behind card top-left)',
+    name: 'Cube block (gap left of card)',
     src: part11,
-    xPercent: 61,
+    xPercent: 54,
     yPercent: 28,
     size: 'clamp(65px, 4.8vw, 90px)',
     depth: 0.7,
@@ -91,9 +91,9 @@ export const PARTS_CONFIG = [
   },
   {
     id: 'part-10',
-    name: 'Cylinder column (peeking behind card lower-left)',
+    name: 'Cylinder column (gap lower-left of card)',
     src: part10,
-    xPercent: 59,
+    xPercent: 54,
     yPercent: 68,
     size: 'clamp(70px, 5.2vw, 95px)',
     depth: 0.8,
