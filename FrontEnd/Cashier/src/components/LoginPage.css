@@ -16,6 +16,20 @@
   user-select: none;
 }
 
+/* Bottom-right Vanta.js RINGS container (soft radial mask, no square edge) */
+.login-vanta-rings {
+  position: absolute;
+  bottom: -110px;
+  right: -110px;
+  width: 720px;
+  height: 720px;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.85;
+  -webkit-mask-image: radial-gradient(circle at center, black 40%, transparent 72%);
+  mask-image: radial-gradient(circle at center, black 40%, transparent 72%);
+}
+
 /* --------------------------------------------------------------------------
    Header: Logo left, Nav center, "Learn more" far right
    -------------------------------------------------------------------------- */
@@ -618,6 +632,11 @@
    Mobile & Tablet Fallback (< 1024px)
    -------------------------------------------------------------------------- */
 @media (max-width: 1023px) {
+  .login-vanta-rings {
+    width: 540px;
+    height: 540px;
+  }
+
   .login-root {
     width: 100%;
     min-height: 100vh;
@@ -667,5 +686,11 @@
     width: 100%;
     max-width: 520px;
     margin: 0 auto;
+  }
+}
+
+@media (max-width: 767px) {
+  .login-vanta-rings {
+    display: none;
   }
 }

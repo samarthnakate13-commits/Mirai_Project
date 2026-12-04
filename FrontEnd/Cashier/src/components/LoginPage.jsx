@@ -15,6 +15,8 @@ import {
   Users
 } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import RINGS from '../vendor/vanta.rings.custom';
+import * as THREE from 'three';
 import { apiCall } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import { RegisterForm } from './RegisterForm';
@@ -53,6 +55,60 @@ export const LoginPage = ({ onSuccessToast }) => {
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const [isPageVisible, setIsPageVisible] = useState(true);
   const prefersReducedMotion = useReducedMotion();
+
+  // Vanta.js RINGS background (bottom-right, single init, destroyed on unmount)
+  const vantaContainerRef = useRef(null);
+  const vantaEffectRef = useRef(null);
+
+  useEffect(() => {
+    const motionQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    if ((motionQuery && motionQuery.matches) || !vantaContainerRef.current) {
+      return;
+    }
+
+    if (vantaEffectRef.current) {
+      try {
+        vantaEffectRef.current.destroy();
+      } catch {
+        // Ignore cleanup errors
+      }
+      vantaEffectRef.current = null;
+    }
+
+    try {
+      const RingsEffect = typeof RINGS === 'function' ? RINGS : RINGS.default;
+      vantaEffectRef.current = RingsEffect({
+        el: vantaContainerRef.current,
+        THREE,
+        mouseControls: false,
+        touchControls: false,
+        gyroControls: false,
+        minHeight: 200.0,
+        minWidth: 200.0,
+        scale: 1.0,
+        scaleMobile: 1.0,
+        color: 0xd9541e,
+        backgroundColor: 0xf3eee3,
+        backgroundAlpha: 0,
+      });
+    } catch {
+      vantaEffectRef.current = null;
+    }
+
+    return () => {
+      if (vantaEffectRef.current) {
+        try {
+          vantaEffectRef.current.destroy();
+        } catch {
+          // Ignore cleanup errors
+        }
+        vantaEffectRef.current = null;
+      }
+    };
+  }, []);
 
   // Track tab visibility to pause floating loops
   useEffect(() => {
@@ -234,9 +290,20 @@ export const LoginPage = ({ onSuccessToast }) => {
       className="login-root"
     >
       {/* =======================================================================
-          Vanta BIRDS Background (Right side only, behind login card)
+          Vanta.js BIRDS Background (Full page behind all content, z-index 0)
           ======================================================================= */}
       <VantaBirdsBackground />
+
+      {/* =======================================================================
+          Vanta.js RINGS Background (Bottom-right corner, masked, Mirai palette)
+          ======================================================================= */}
+      {!prefersReducedMotion && (
+        <div
+          ref={vantaContainerRef}
+          aria-hidden="true"
+          className="login-vanta-rings"
+        />
+      )}
 
       {/* =======================================================================
           TOP NAVIGATION BAR (Sequence 2: 0.5s fade down)

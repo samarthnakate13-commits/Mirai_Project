@@ -20,3 +20,12 @@ invoices/
 # Editor
 .vscode/
 business_ai_backup_*.db
+venv/
+node_modules/
+__pycache__/
+.env
+*.db
+*.bak*
+invoice_*.pdf
+video/
+.DS_Store
