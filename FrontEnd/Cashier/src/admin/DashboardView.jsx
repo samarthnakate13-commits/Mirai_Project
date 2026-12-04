@@ -98,18 +98,37 @@ export const DashboardView = ({ onNavigateStockLevels }) => {
   const { user } = useAuth();
   const businessName = user?.business_name || 'Mirai Enterprise';
 
-  const [totalOrders, setTotalOrders] = useState(0);
-  const [grossProfit, setGrossProfit] = useState(null);
-  const [netProfit, setNetProfit] = useState(null);
+  const [allTimeOrders, setAllTimeOrders] = useState(0);
+  const [selectedMonth, setSelectedMonth] = useState('');
   const [loggedExpenses, setLoggedExpenses] = useState(0);
-  const [currentMonthRevenue, setCurrentMonthRevenue] = useState(null);
-  const [latestLabel, setLatestLabel] = useState("Oct '26 (latest recorded)");
+  const [expensesCache, setExpensesCache] = useState({});
 
   const [financeRecords, setFinanceRecords] = useState([]);
   const [recentOrders, setRecentOrders] = useState([]);
   const [showAllMonths, setShowAllMonths] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const toMonthKey = (rec) =>
+    `${Number(rec.order_year)}-${String(Number(rec.order_month)).padStart(2, '0')}`;
+
+  const formatShortMonth = (rec) => {
+    const mIdx = Math.max(0, Math.min(11, (Number(rec.order_month) || 1) - 1));
+    const yStr = rec.order_year ? String(rec.order_year).slice(-2) : '26';
+    return `${MONTH_NAMES[mIdx]} '${yStr}`;
+  };
+
+  const fetchMonthExpenses = async (monthKey) => {
+    if (!monthKey) return 0;
+    try {
+      const expSummary = await apiCall(`/expenses/summary?month=${monthKey}`);
+      const val = Number(expSummary?.total || 0);
+      setExpensesCache((prev) => ({ ...prev, [monthKey]: val }));
+      return val;
+    } catch (_) {
+      return 0;
+    }
+  };
 
   const loadDashboardData = async () => {
     setLoading(true);
@@ -118,11 +137,11 @@ export const DashboardView = ({ onNavigateStockLevels }) => {
     try {
       try {
         const countRes = await apiCall('/billing/orders-count');
-        setTotalOrders(countRes.total_orders ?? 0);
+        setAllTimeOrders(countRes.total_orders ?? 0);
       } catch (_) {
         const allBilling = await apiCall('/billing/?skip=0&limit=1000');
         const groupedAll = groupOrdersById(Array.isArray(allBilling) ? allBilling : []);
-        setTotalOrders(groupedAll.length);
+        setAllTimeOrders(groupedAll.length);
       }
 
       const top10Orders = await apiCall('/billing/?skip=0&limit=10');
@@ -144,28 +163,17 @@ export const DashboardView = ({ onNavigateStockLevels }) => {
 
       if (sortedFinance.length > 0) {
         const latest = sortedFinance[sortedFinance.length - 1];
-        const mIdx = Math.max(0, Math.min(11, (Number(latest.order_month) || 1) - 1));
-        const yStr = latest.order_year ? String(latest.order_year).slice(-2) : '26';
-        setLatestLabel(`${MONTH_NAMES[mIdx]} '${yStr} (latest recorded)`);
-        setCurrentMonthRevenue(latest.monthly_revenue ?? 0);
-        setGrossProfit(latest.gross_profit ?? 0);
-
-        let monthLoggedExpenses = 0;
-        try {
-          const monthKey = `${Number(latest.order_year)}-${String(Number(latest.order_month)).padStart(2, '0')}`;
-          const expSummary = await apiCall(`/expenses/summary?month=${monthKey}`);
-          monthLoggedExpenses = Number(expSummary?.total || 0);
-        } catch (_) {
-          monthLoggedExpenses = 0;
-        }
-        setLoggedExpenses(monthLoggedExpenses);
-        setNetProfit((latest.net_profit ?? 0) - monthLoggedExpenses);
+        const latestKey = toMonthKey(latest);
+        const targetKey =
+          selectedMonth && sortedFinance.some((r) => toMonthKey(r) === selectedMonth)
+            ? selectedMonth
+            : latestKey;
+        setSelectedMonth(targetKey);
+        const monthLogged = await fetchMonthExpenses(targetKey);
+        setLoggedExpenses(monthLogged);
       } else {
-        setLatestLabel('No data recorded');
-        setCurrentMonthRevenue(0);
-        setGrossProfit(0);
+        setSelectedMonth('');
         setLoggedExpenses(0);
-        setNetProfit(0);
       }
     } catch (err) {
       setError(err.message || 'Failed to load dashboard metrics');
@@ -178,17 +186,50 @@ export const DashboardView = ({ onNavigateStockLevels }) => {
     loadDashboardData();
   }, []);
 
-  const formattedChartData = financeRecords.map((item) => {
-    const monthNum = Number(item.order_month) || 1;
-    const monthIdx = Math.max(0, Math.min(11, monthNum - 1));
-    const monthLabel = MONTH_NAMES[monthIdx];
-    const yearStr = item.order_year ? String(item.order_year).slice(-2) : '';
+  useEffect(() => {
+    if (!selectedMonth) return;
+    if (Object.prototype.hasOwnProperty.call(expensesCache, selectedMonth)) {
+      setLoggedExpenses(expensesCache[selectedMonth]);
+      return;
+    }
+    let cancelled = false;
+    fetchMonthExpenses(selectedMonth).then((val) => {
+      if (!cancelled) {
+        setLoggedExpenses(val);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedMonth]);
 
+  const formattedChartData = financeRecords.map((item) => {
+    const monthLabel = formatShortMonth(item);
     return {
-      month: `${monthLabel} '${yearStr}`,
+      monthKey: toMonthKey(item),
+      month: monthLabel,
       revenue: Number(item.monthly_revenue || 0),
+      orders: Number(item.total_orders || 0),
     };
   });
+
+  const latestRecord =
+    financeRecords.length > 0 ? financeRecords[financeRecords.length - 1] : null;
+  const selectedRecord =
+    financeRecords.find((r) => toMonthKey(r) === selectedMonth) || latestRecord;
+  const selectedLabel = selectedRecord ? formatShortMonth(selectedRecord) : 'No data';
+  const isLatestSelected =
+    selectedRecord && latestRecord && toMonthKey(selectedRecord) === toMonthKey(latestRecord);
+
+  const selectedOrders = Number(selectedRecord?.total_orders ?? 0);
+  const selectedRevenue = Number(selectedRecord?.monthly_revenue ?? 0);
+  const selectedGrossProfit = Number(selectedRecord?.gross_profit ?? 0);
+  const selectedRecurringCosts =
+    Number(selectedRecord?.rent_cost || 0) +
+    Number(selectedRecord?.salary_cost || 0) +
+    Number(selectedRecord?.marketing_cost || 0);
+  const selectedTotalExpenses = selectedRecurringCosts + Number(loggedExpenses || 0);
+  const selectedNetProfit = selectedGrossProfit - selectedTotalExpenses;
 
   const displayedChartData = showAllMonths
     ? formattedChartData
@@ -225,33 +266,35 @@ export const DashboardView = ({ onNavigateStockLevels }) => {
   const topMetrics = [
     {
       id: 'total-orders',
-      label: 'TOTAL ORDERS',
-      rawNum: totalOrders,
+      label: selectedRecord ? `Orders in ${selectedLabel}` : 'TOTAL ORDERS',
+      rawNum: selectedOrders,
       prefix: '',
       decimals: 0,
       icon: ShoppingBag,
       iconTile: 'bg-[rgba(217,84,30,0.12)] text-[#D9541E]',
-      caption: 'All-time recorded billing transactions',
+      caption: selectedRecord
+        ? `Recorded orders in ${selectedLabel}`
+        : 'No monthly data recorded',
     },
     {
       id: 'gross-profit',
       label: 'GROSS PROFIT',
-      rawNum: grossProfit || 0,
+      rawNum: selectedGrossProfit,
       prefix: '₹',
       decimals: 2,
       icon: TrendingUp,
       iconTile: 'bg-[#111111] text-white',
-      caption: `Gross margin for ${latestLabel}`,
+      caption: `Gross margin for ${selectedLabel}`,
     },
     {
       id: 'net-profit',
       label: 'NET PROFIT',
-      rawNum: netProfit || 0,
+      rawNum: selectedNetProfit,
       prefix: '₹',
       decimals: 2,
       icon: Wallet,
       iconTile: 'bg-[#FAF7F0] text-[#111111] border border-[#E3DCCB]',
-      caption: `after INR ${Number(loggedExpenses || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })} in logged expenses`,
+      caption: `after ₹${Number(selectedTotalExpenses).toLocaleString('en-IN', { maximumFractionDigits: 2 })} in total expenses`,
     },
   ];
 
@@ -380,19 +423,21 @@ export const DashboardView = ({ onNavigateStockLevels }) => {
             )}
             <div className="flex items-center gap-2 text-xs font-semibold text-[#6B665C] bg-[#FAF7F0] border border-[#E3DCCB] px-3.5 py-1.5 rounded-full">
               <Calendar className="w-3.5 h-3.5 text-[#6B665C]" />
-              <span>{latestLabel}</span>
+              <span>
+                {isLatestSelected ? `${selectedLabel} (latest recorded)` : selectedLabel}
+              </span>
             </div>
           </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-          {/* Left Column: Solid Ink Current Month Revenue Card */}
+          {/* Left Column: Solid Ink Selected Month Revenue Card */}
           <div className="lg:col-span-4 flex">
             <div className="w-full h-full flex flex-col justify-center p-6 rounded-[22px] bg-[#111111] text-[#F3EEE3] shadow-md relative overflow-hidden">
               <div className="flex items-center justify-between text-[#FAF7F0]/70 text-xs font-bold uppercase tracking-wider mb-2 font-ui">
                 <span className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-[#D9541E] animate-pulse shrink-0" />
-                  CURRENT MONTH REVENUE
+                  {selectedRecord ? `${selectedLabel} Revenue` : 'CURRENT MONTH REVENUE'}
                 </span>
                 <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-[#D9541E]">
                   <DollarSign className="w-4 h-4" />
@@ -408,21 +453,31 @@ export const DashboardView = ({ onNavigateStockLevels }) => {
                 <>
                   <div className="text-[38px] lg:text-[44px] font-normal tracking-tight text-[#F3EEE3] font-serif leading-none my-2">
                     <AnimatedCounter
-                      value={currentMonthRevenue || 0}
+                      value={selectedRevenue}
                       prefix="₹"
                       decimals={2}
                     />
                   </div>
                   <p className="text-[11.5px] text-[#FAF7F0]/60 pt-2 font-medium font-ui">
-                    Live recorded transactions • {latestLabel}
+                    Live recorded transactions •{' '}
+                    {isLatestSelected ? `${selectedLabel} (latest recorded)` : selectedLabel}
                   </p>
+                  <div className="mt-4 pt-3 border-t border-white/15 flex items-center justify-between text-[11.5px] text-[#FAF7F0]/75 font-ui">
+                    <span>Total orders till now</span>
+                    <span className="font-bold text-[#F3EEE3] tabular-nums">
+                      {Number(allTimeOrders || 0).toLocaleString('en-IN')}
+                    </span>
+                  </div>
                 </>
               )}
             </div>
           </div>
 
           {/* Right Column: Clean Bar Chart */}
-          <div className="lg:col-span-8 h-72 w-full">
+          <div
+            className="lg:col-span-8 h-72 w-full [&_svg]:outline-none [&_svg:focus]:outline-none [&_.recharts-wrapper]:outline-none [&_.recharts-surface]:outline-none"
+            style={{ cursor: 'pointer', outline: 'none' }}
+          >
             {loading ? (
               <div className="h-full w-full flex flex-col items-center justify-center bg-[#FAF7F0] rounded-[18px] border border-dashed border-[#E3DCCB]">
                 <div className="w-8 h-8 rounded-full border-2 border-[#D9541E] border-t-transparent animate-spin mb-2" />
@@ -441,6 +496,21 @@ export const DashboardView = ({ onNavigateStockLevels }) => {
                 <BarChart
                   data={displayedChartData}
                   margin={{ top: 10, right: 10, left: 10, bottom: 0 }}
+                  style={{ cursor: 'pointer', outline: 'none' }}
+                  onClick={(state) => {
+                    if (!state) return;
+                    const byPayload = state?.activePayload?.[0]?.payload?.monthKey;
+                    const byLabel = state?.activeLabel
+                      ? displayedChartData.find((d) => d.month === state.activeLabel)?.monthKey
+                      : null;
+                    const idx =
+                      typeof state?.activeTooltipIndex === 'number'
+                        ? state.activeTooltipIndex
+                        : -1;
+                    const byIndex = idx >= 0 ? displayedChartData[idx]?.monthKey : null;
+                    const mk = byPayload || byLabel || byIndex;
+                    if (mk) setSelectedMonth(mk);
+                  }}
                 >
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E3DCCB" />
                   <XAxis
@@ -458,33 +528,66 @@ export const DashboardView = ({ onNavigateStockLevels }) => {
                   />
                   <Tooltip
                     cursor={{ fill: 'rgba(217, 84, 30, 0.05)' }}
-                    contentStyle={{
-                      backgroundColor: '#FFFFFF',
-                      borderRadius: '14px',
-                      border: '1px solid #E3DCCB',
-                      color: '#111111',
-                      boxShadow: '0 8px 24px rgba(17,17,17,0.08)',
-                      fontSize: '12px',
-                      fontFamily: 'Inter',
-                      padding: '10px 14px',
+                    content={({ active, payload }) => {
+                      if (!active || !payload || !payload.length) return null;
+                      const d = payload[0].payload;
+                      return (
+                        <div
+                          style={{
+                            backgroundColor: '#FFFFFF',
+                            borderRadius: '14px',
+                            border: '1px solid #E3DCCB',
+                            color: '#111111',
+                            boxShadow: '0 8px 24px rgba(17,17,17,0.08)',
+                            fontSize: '12px',
+                            fontFamily: 'Inter',
+                            padding: '10px 14px',
+                          }}
+                        >
+                          <div className="font-bold text-[#111111] mb-1">{d.month}</div>
+                          <div className="text-[#111111] tabular-nums">
+                            Revenue: <span className="font-bold">₹{Number(d.revenue || 0).toLocaleString('en-IN')}</span>
+                          </div>
+                          <div className="text-[#6B665C] tabular-nums">
+                            Orders: <span className="font-semibold text-[#111111]">{Number(d.orders || 0).toLocaleString('en-IN')}</span>
+                          </div>
+                        </div>
+                      );
                     }}
-                    formatter={(value) => [
-                      `₹${Number(value).toLocaleString('en-IN')}`,
-                      'Revenue',
-                    ]}
                   />
                   <Bar
                     dataKey="revenue"
                     radius={[6, 6, 0, 0]}
                     maxBarSize={44}
+                    minPointSize={4}
                     isAnimationActive={true}
+                    className="cursor-pointer"
+                    background={(props) => {
+                      const { x, y, width, height, payload } = props || {};
+                      if (!payload || payload.monthKey !== selectedMonth) return null;
+                      return (
+                        <rect
+                          x={x}
+                          y={y}
+                          width={width}
+                          height={height}
+                          rx={6}
+                          fill="rgba(217, 84, 30, 0.12)"
+                        />
+                      );
+                    }}
+                    onClick={(barData) => {
+                      const mk = barData?.monthKey || barData?.payload?.monthKey;
+                      if (mk) setSelectedMonth(mk);
+                    }}
                   >
                     {displayedChartData.map((entry, index) => {
-                      const isLatest = index === displayedChartData.length - 1;
+                      const isSelected = entry.monthKey === selectedMonth;
                       return (
                         <Cell
                           key={`cell-${index}`}
-                          fill={isLatest ? '#D9541E' : '#111111'}
+                          fill={isSelected ? '#D9541E' : '#111111'}
+                          className="cursor-pointer"
                         />
                       );
                     })}

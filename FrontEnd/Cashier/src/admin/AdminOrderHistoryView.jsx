@@ -13,11 +13,48 @@ import {
   ShoppingCart,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
 } from 'lucide-react';
 import { apiCall, API_BASE_URL } from '../config/api';
 import { AlertBell } from './AlertBell';
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 25;
+
+const SHORT_MONTHS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+const getOrderMonthKey = (ord) => {
+  if (ord?.order_date) {
+    const raw = String(ord.order_date).trim();
+    if (/^\d{4}-\d{2}/.test(raw)) {
+      return raw.slice(0, 7);
+    }
+  }
+  if (ord?.order_year && ord?.order_month) {
+    const mNum = Number(ord.order_month);
+    if (!Number.isNaN(mNum) && mNum >= 1 && mNum <= 12) {
+      return `${ord.order_year}-${String(mNum).padStart(2, '0')}`;
+    }
+    const idx = SHORT_MONTHS.findIndex((m) =>
+      String(ord.order_month).toLowerCase().startsWith(m.toLowerCase())
+    );
+    if (idx >= 0) {
+      return `${ord.order_year}-${String(idx + 1).padStart(2, '0')}`;
+    }
+  }
+  return '';
+};
+
+const formatMonthLabel = (monthKey) => {
+  const [yr, mo] = monthKey.split('-');
+  const idx = Number(mo) - 1;
+  if (idx >= 0 && idx < 12 && yr) {
+    return `${SHORT_MONTHS[idx]} ${yr}`;
+  }
+  return monthKey;
+};
 
 // Collapses flat per-product transaction rows into one row per order_id.
 const groupOrdersById = (rows) => {
@@ -56,24 +93,69 @@ const groupOrdersById = (rows) => {
 export const AdminOrderHistoryView = ({ onNavigateStockLevels }) => {
   const [orders, setOrders] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
+  const [totalFiltered, setTotalFiltered] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [statusCounts, setStatusCounts] = useState({
+    all: 0,
+    processing: 0,
+    shipped: 0,
+    delivered: 0,
+  });
+  const [availableMonths, setAvailableMonths] = useState([]);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [activeTab, setActiveTab] = useState('all');
+  const [selectedMonth, setSelectedMonth] = useState('all');
 
-  const fetchOrders = async (targetPage = page) => {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const fetchOrders = async (
+    targetPage = page,
+    targetMonth = selectedMonth,
+    targetStatus = activeTab,
+    targetSearch = debouncedSearch
+  ) => {
     setLoading(true);
     setError('');
     try {
-      try {
-        const countRes = await apiCall('/billing/orders-count');
-        setTotalCount(countRes.total_orders ?? 0);
-      } catch (_) {}
+      const params = new URLSearchParams({
+        page: String(targetPage),
+        limit: String(PAGE_SIZE),
+      });
+      if (targetMonth && targetMonth !== 'all') {
+        params.set('month', targetMonth);
+      }
+      if (targetStatus && targetStatus !== 'all') {
+        params.set('status', targetStatus);
+      }
+      if (targetSearch) {
+        params.set('search', targetSearch);
+      }
 
-      const skip = (targetPage - 1) * PAGE_SIZE;
-      const data = await apiCall(`/billing/?skip=${skip}&limit=${PAGE_SIZE}`);
-      setOrders(groupOrdersById(data || []));
+      const data = await apiCall(`/finance/orders-history?${params.toString()}`);
+      setOrders(Array.isArray(data?.orders) ? data.orders : []);
+      setTotalCount(Number(data?.total_orders ?? 0));
+      setTotalFiltered(Number(data?.total_filtered ?? 0));
+      setTotalPages(Math.max(1, Number(data?.total_pages ?? 1)));
+      if (data?.status_counts) {
+        setStatusCounts({
+          all: Number(data.status_counts.all ?? 0),
+          processing: Number(data.status_counts.processing ?? 0),
+          shipped: Number(data.status_counts.shipped ?? 0),
+          delivered: Number(data.status_counts.delivered ?? 0),
+        });
+      }
+      if (Array.isArray(data?.available_months)) {
+        setAvailableMonths(data.available_months);
+      }
     } catch (err) {
       setError(err.message || 'Failed to fetch order history records.');
     } finally {
@@ -82,11 +164,11 @@ export const AdminOrderHistoryView = ({ onNavigateStockLevels }) => {
   };
 
   useEffect(() => {
-    fetchOrders(page);
-  }, [page]);
+    fetchOrders(page, selectedMonth, activeTab, debouncedSearch);
+  }, [page, selectedMonth, activeTab, debouncedSearch]);
 
   const handlePageChange = (newPage) => {
-    if (newPage < 1) return;
+    if (newPage < 1 || newPage > totalPages) return;
     setPage(newPage);
   };
 
@@ -113,41 +195,15 @@ export const AdminOrderHistoryView = ({ onNavigateStockLevels }) => {
     };
   };
 
-  const filteredOrders = orders.filter((ord) => {
-    const status = (ord.order_status || 'processing').toLowerCase();
-    if (activeTab !== 'all' && status !== activeTab) {
-      return false;
-    }
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
-      const matchId = (ord.order_id || '').toLowerCase().includes(query);
-      const matchName = (ord.customer_name || '').toLowerCase().includes(query);
-      const matchPhone = (ord.customer_phone || '').toLowerCase().includes(query);
-      return matchId || matchName || matchPhone;
-    }
-    return true;
-  });
+  const monthOptions = availableMonths;
+  const filteredOrders = orders;
 
   const filterTabs = [
-    { id: 'all', label: 'All Orders', count: orders.length },
-    {
-      id: 'processing',
-      label: 'Processing',
-      count: orders.filter((o) => (o.order_status || 'processing').toLowerCase() === 'processing').length,
-    },
-    {
-      id: 'shipped',
-      label: 'Shipped',
-      count: orders.filter((o) => (o.order_status || '').toLowerCase() === 'shipped').length,
-    },
-    {
-      id: 'delivered',
-      label: 'Delivered',
-      count: orders.filter((o) => (o.order_status || '').toLowerCase() === 'delivered').length,
-    },
+    { id: 'all', label: 'All Orders', count: statusCounts.all },
+    { id: 'processing', label: 'Processing', count: statusCounts.processing },
+    { id: 'shipped', label: 'Shipped', count: statusCounts.shipped },
+    { id: 'delivered', label: 'Delivered', count: statusCounts.delivered },
   ];
-
-  const totalPages = Math.max(1, Math.ceil((totalCount || orders.length) / PAGE_SIZE));
 
   return (
     <motion.div
@@ -167,8 +223,8 @@ export const AdminOrderHistoryView = ({ onNavigateStockLevels }) => {
             Order History
           </h1>
           <p className="text-xs text-[#6B665C] mt-0.5 font-ui">
-            Administrative audit ledger of all recorded transactions
-            {totalCount > 0 && ` • ${totalCount.toLocaleString('en-IN')} total transactions on file`}
+            Showing {filteredOrders.length.toLocaleString('en-IN')} of {totalFiltered.toLocaleString('en-IN')} orders
+            {totalCount > 0 && ` • ${totalCount.toLocaleString('en-IN')} total orders on file`}
           </p>
         </div>
 
@@ -196,7 +252,10 @@ export const AdminOrderHistoryView = ({ onNavigateStockLevels }) => {
             return (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setPage(1);
+                }}
                 className={`relative px-4 py-2 rounded-full text-xs font-semibold transition-all duration-200 shrink-0 flex items-center gap-2 cursor-pointer ${
                   isActive
                     ? 'bg-[#111111] text-white shadow-xs'
@@ -218,24 +277,49 @@ export const AdminOrderHistoryView = ({ onNavigateStockLevels }) => {
           })}
         </div>
 
-        {/* Search Input */}
-        <div className="relative w-full md:w-80 shrink-0">
-          <Search className="w-4 h-4 text-[#6B665C] absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search customer, ID, phone..."
-            className="w-full pl-10 pr-8 py-2 rounded-full bg-[#FAF7F0] border border-[#E3DCCB] text-xs font-medium text-[#111111] placeholder-[#6B665C] focus:outline-none focus:border-[#111111] focus:bg-white transition-all"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#6B665C] hover:text-[#111111] cursor-pointer"
+        {/* Month Dropdown & Search Input */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+          <div className="relative shrink-0">
+            <select
+              aria-label="Filter orders by month"
+              value={selectedMonth}
+              onChange={(e) => {
+                setSelectedMonth(e.target.value);
+                setPage(1);
+              }}
+              className="appearance-none w-full sm:w-40 pl-4 pr-9 py-2 rounded-full bg-[#FAF7F0] border border-[#E3DCCB] text-xs font-semibold text-[#111111] focus:outline-none focus:border-[#111111] focus:bg-white transition-all cursor-pointer"
             >
-              ×
-            </button>
-          )}
+              <option value="all">All months</option>
+              {monthOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-4 h-4 text-[#6B665C] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+          </div>
+
+          <div className="relative w-full md:w-64 lg:w-72 shrink-0">
+            <Search className="w-4 h-4 text-[#6B665C] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search customer, ID, phone..."
+              className="w-full pl-10 pr-8 py-2 rounded-full bg-[#FAF7F0] border border-[#E3DCCB] text-xs font-medium text-[#111111] placeholder-[#6B665C] focus:outline-none focus:border-[#111111] focus:bg-white transition-all"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#6B665C] hover:text-[#111111] cursor-pointer"
+              >
+                ×
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -304,8 +388,8 @@ export const AdminOrderHistoryView = ({ onNavigateStockLevels }) => {
                       </td>
 
                       <td className="py-4 px-4 font-semibold text-[#111111]">
-                        <div>{ord.customer_name || 'Walk-in Customer'}</div>
-                        {ord.customer_phone ? (
+                        <div>{ord.customer_name || 'Walk-in customer'}</div>
+                        {ord.customer_phone && ord.customer_phone !== 'No phone' ? (
                           <div className="text-[11px] text-[#6B665C] font-normal mt-0.5">
                             📞 {ord.customer_phone}
                           </div>
@@ -394,8 +478,9 @@ export const AdminOrderHistoryView = ({ onNavigateStockLevels }) => {
         {/* Pagination Bar */}
         <div className="p-4 border-t border-[#E3DCCB] bg-white flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#6B665C] font-ui">
           <div>
-            Showing <span className="font-bold text-[#111111]">{filteredOrders.length}</span> records
-            {totalCount > 0 && (
+            Showing <span className="font-bold text-[#111111]">{filteredOrders.length}</span> of{' '}
+            <span className="font-bold text-[#111111]">{totalFiltered.toLocaleString('en-IN')}</span> orders
+            {totalFiltered > 0 && (
               <span>
                 {' '}
                 • Page <span className="font-bold text-[#111111]">{page}</span> of{' '}
