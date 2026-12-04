@@ -28,5 +28,11 @@
     "best_intent": null,
     "score": 0.0,
     "timestamp": "2026-12-03T18:07:11.465525+00:00"
+  },
+  {
+    "text": "What was the total number of items sold in last month",
+    "best_intent": "sales",
+    "score": 1.0,
+    "timestamp": "2026-12-04T07:05:42.351648+00:00"
   }
 ]
