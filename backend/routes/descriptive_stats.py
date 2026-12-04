@@ -3,11 +3,20 @@ Descriptive statistics & plain-language reply helpers for the Mirai Admin chatbo
 Reads live data from business_ai.db using SQLAlchemy / pandas.
 """
 import calendar
+import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 import pandas as pd
 from sqlalchemy import text
 from database import engine
+
+
+def _prefix_alias(expr: str, alias: str, cols: List[str]) -> str:
+    """Prefix bare column names with `alias.` without double-prefixing existing aliases."""
+    out = expr
+    for col in cols:
+        out = re.sub(rf"(?<![\w.]){re.escape(col)}\b", f"{alias}.{col}", out)
+    return out
 
 
 def _query_df(sql_str: str, params: Optional[dict] = None) -> pd.DataFrame:
@@ -159,16 +168,13 @@ def compute_sales_stats(
     # Top 3 products ranked by units sold (never call a product best seller if < 5 units sold)
     t_filter = f"({clean_tx_filter})"
     if start_date and end_date:
-        t_filter += " AND date(t.order_date) BETWEEN :start_d AND :end_d"
+        t_filter += " AND date(order_date) BETWEEN :start_d AND :end_d"
 
-    t_filter_aliased = (
-        t_filter.replace("order_id", "t.order_id")
-        .replace("total_price", "t.total_price")
-        .replace("order_date", "t.order_date")
-        .replace("product_id", "t.product_id")
+    t_filter_aliased = _prefix_alias(
+        t_filter, "t", ["order_id", "total_price", "order_date", "product_id"]
     )
-    p_filter_aliased = clean_prod_filter.replace("product_id", "p.product_id").replace(
-        "product_name", "p.product_name"
+    p_filter_aliased = _prefix_alias(
+        clean_prod_filter, "p", ["product_id", "product_name"]
     )
 
     top_df = _query_df(
@@ -255,14 +261,11 @@ def compute_inventory_stats(clean_tx_filter: str, clean_prod_filter: str) -> Dic
         """
     )
 
-    t_filter_aliased = (
-        clean_tx_filter.replace("order_id", "t.order_id")
-        .replace("total_price", "t.total_price")
-        .replace("order_date", "t.order_date")
-        .replace("product_id", "t.product_id")
+    t_filter_aliased = _prefix_alias(
+        clean_tx_filter, "t", ["order_id", "total_price", "order_date", "product_id"]
     )
-    p_filter_aliased = clean_prod_filter.replace("product_id", "p.product_id").replace(
-        "product_name", "p.product_name"
+    p_filter_aliased = _prefix_alias(
+        clean_prod_filter, "p", ["product_id", "product_name"]
     )
 
     sales_df = _query_df(

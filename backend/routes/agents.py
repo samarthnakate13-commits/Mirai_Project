@@ -30,6 +30,8 @@ from routes.intent_selector import (
     read_unmatched_queries,
     DEFAULT_FALLBACK_CHIPS,
 )
+from routes.question_bank import match_question_bank, build_tier3_fallback
+from routes.keyword_bank import match_keyword_bank
 from routes.descriptive_stats import (
     compute_sales_stats,
     compute_inventory_stats,
@@ -882,11 +884,15 @@ def handle_sales_health(message: str) -> dict:
         sales_res = {}
         next_week_val = 0.0
 
-    trend_word = "up" if stats["trend"] == "up" else ("down" if stats["trend"] == "down" else "steady")
+    trend_word = "up" if stats["trend"] == "up" else ("so far this month" if stats["trend"] == "down" else "steady")
+    if stats["trend"] == "down":
+        trend_phrase = f"Sales so far this month are {fmt_rs(stats.get('this_month', 0))} (vs {fmt_rs(stats.get('last_month', 0))} full last month)"
+    else:
+        trend_phrase = f"Sales are {trend_word} ({stats['trend_pct']:+.1f}% vs last month)"
     headline = (
-        f"Sales are {trend_word} ({stats['trend_pct']:+.1f}% vs last month). {_forecast_phrase(next_week_val, tx_filter)}."
+        f"{trend_phrase}. {_forecast_phrase(next_week_val, tx_filter)}."
         if next_week_val > 0
-        else f"Your shop has made {fmt_rs(stats['total'])} in sales, trending {trend_word}."
+        else f"Your shop has made {fmt_rs(stats['total'])} in sales, {trend_phrase.lower()}."
     )
     reply = format_owner_reply(
         headline,
@@ -1003,7 +1009,7 @@ def handle_profit_summary(modifiers: Optional[Dict[str, Any]] = None) -> dict:
         reply = format_owner_reply(
             f"Money left after expenses ({label}): {fmt_rs(left)}.",
             [
-                f"Sales ({label}): {fmt_rs(sales_val)} across {orders_val} orders.",
+                f"Sales ({label}): {fmt_rs(sales_val)} across {orders_val} {'order' if orders_val == 1 else 'orders'}.",
                 f"Logged expenses ({label}): {fmt_rs(exp_val)}.",
                 "This does not include the cost of buying your stock.",
             ],
@@ -1021,7 +1027,7 @@ def handle_profit_summary(modifiers: Optional[Dict[str, Any]] = None) -> dict:
     reply = format_owner_reply(
         f"Money left after expenses ({exp['month_label']}): {fmt_rs(left)}.",
         [
-            f"Sales in {exp['month_label']}: {fmt_rs(sales_val)} across {m_sales['orders']} orders.",
+            f"Sales in {exp['month_label']}: {fmt_rs(sales_val)} across {m_sales['orders']} {'order' if m_sales['orders'] == 1 else 'orders'}.",
             f"Expenses in {exp['month_label']}: {fmt_rs(exp_val)}.",
             "This does not include the cost of buying your stock.",
         ],
@@ -1139,12 +1145,44 @@ def handle_customer_query() -> dict:
     cust = compute_customer_stats(tx_filter)
     top_text = ", ".join(f"{c['name']} ({fmt_rs(c['spend'])})" for c in cust["top_customers"]) or "None yet"
 
+    bullets = [
+        f"Repeat vs new: {cust['repeat_customers']} repeat buyers and {cust['new_customers']} first-time buyers.",
+        f"Top customers by spend: {top_text}.",
+    ]
+    # Check if top customer has a single order > 50% of their spend
+    try:
+        top_c = cust["top_customers"][0] if cust.get("top_customers") else None
+        if top_c and float(top_c.get("spend") or 0) > 0:
+            df_co = _sql(
+                f"""
+                SELECT order_id, SUM(total_price) AS ord_rev, strftime('%Y-%m', order_date) AS ym,
+                       MAX(product_id) AS pid
+                FROM transactions
+                WHERE {tx_filter} AND customer_name = :cname
+                GROUP BY order_id
+                ORDER BY ord_rev DESC LIMIT 1
+                """,
+                {"cname": top_c["name"]},
+            )
+            if not df_co.empty:
+                ord_rev = float(df_co.iloc[0]["ord_rev"] or 0)
+                ym = str(df_co.iloc[0]["ym"] or "")
+                m_tot_df = _sql(
+                    f"SELECT COALESCE(SUM(total_price), 0) AS mrev FROM transactions WHERE {tx_filter} AND strftime('%Y-%m', order_date) = :ym",
+                    {"ym": ym},
+                )
+                mrev = float(m_tot_df.iloc[0]["mrev"] or 0) if not m_tot_df.empty else 0.0
+                if ord_rev > 0.5 * float(top_c["spend"]) and mrev > 0:
+                    pct_m = ord_rev / mrev * 100.0
+                    bullets.append(
+                        f"Note: one large order ({fmt_rs(ord_rev)}, {top_c['name']}) makes up {pct_m:.1f}% of {ym} revenue."
+                    )
+    except Exception:
+        pass
+
     reply = format_owner_reply(
         f"You have {cust['total_customers']} customers, with {cust['repeat_customers']} repeat buyers.",
-        [
-            f"Repeat vs new: {cust['repeat_customers']} repeat buyers and {cust['new_customers']} first-time buyers.",
-            f"Top customers by spend: {top_text}.",
-        ],
+        bullets,
         "Thank your top repeat buyers and invite first-time shoppers back with a small discount.",
     )
     return {"reply": reply, "agent": "customer", "data": cust}
@@ -1386,8 +1424,8 @@ def classify_intent(message: str, log_misses: bool = True) -> dict:
     if "pdf" in raw_lower:
         is_report_intent = True
     elif (
-        any(w in raw_lower for w in ["download", "export", "generate", "get", "print"])
-        and any(w in raw_lower for w in ["revenue", "sales", "report", "statement", "pdf"])
+        any(re.search(rf"\b{w}\b", raw_lower) for w in ["download", "export", "generate", "get", "print"])
+        and any(re.search(rf"\b{w}\b", raw_lower) for w in ["revenue", "sales", "report", "statement", "pdf"])
     ):
         is_report_intent = True
     elif (
@@ -1499,14 +1537,91 @@ def insights():
     return _clean(result)
 
 
+def _is_precheck_intent(message: str) -> Optional[dict]:
+    raw = (message or "").strip()
+    raw_lower = raw.lower()
+    if GREETING_PATTERN.match(raw):
+        return {"intent": "greeting", "modifiers": {}}
+
+    is_report_intent = False
+    if "pdf" in raw_lower or any(p in raw_lower for p in ["in one file", "single file", "as a file", "download report"]):
+        is_report_intent = True
+    elif (
+        any(re.search(rf"\b{w}\b", raw_lower) for w in ["download", "export", "print"])
+        and any(re.search(rf"\b{w}\b", raw_lower) for w in ["revenue", "sales", "report", "statement", "pdf"])
+    ):
+        is_report_intent = True
+    if is_report_intent:
+        return {"intent": "report_download", "modifiers": {}}
+
+    if (
+        STOCK_LOOKUP_PATTERN.search(raw_lower)
+        or any(kw in raw_lower for kw in ["how much stock", "is left", "stock of these", "stock of those", "stock of them"])
+    ) and not any(k in raw_lower for k in ["increase stock", "most sold", "running low", "low on stock"]):
+        return {"intent": "stock_lookup", "modifiers": {}}
+
+    return None
+
+
 @router.post("/chat")
 def chat(req: ChatRequest):
     if not req.message or not req.message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty")
 
     try:
-        intent_info = classify_intent(req.message)
+        pre = _is_precheck_intent(req.message)
+        if pre is not None:
+            intent_info = pre
+            qb_sim = 0.0
+        else:
+            qb_ctx = {
+                "_sql": _sql,
+                "_clean": _clean,
+                "run_agent": run_agent,
+                "format_owner_reply": format_owner_reply,
+                "get_clean_tx_filter": get_clean_tx_filter,
+                "get_clean_product_filter": get_clean_product_filter,
+                "handle_sales_health": handle_sales_health,
+                "handle_overview": handle_overview,
+            }
+            kw_res = match_keyword_bank(req.message, qb_ctx, req.history)
+            if kw_res.get("matched"):
+                tier = kw_res["response"].get("debug", {}).get("tier")
+                if tier == 1:
+                    return kw_res["response"]
+                sel_check = select_intent(req.message, log_misses=False)
+                if sel_check.get("decision") == "matched" and sel_check.get("score", 0) >= 4.0:
+                    intent_info = classify_intent(req.message)
+                    qb_sim = kw_res["response"]["debug"].get("score", 0.0)
+                else:
+                    return kw_res["response"]
+            else:
+                sel_check = select_intent(req.message, log_misses=False)
+                if sel_check.get("decision") == "matched" and sel_check.get("score", 0) >= 4.0:
+                    intent_info = classify_intent(req.message)
+                    qb_sim = kw_res.get("best_score", 0.0)
+                else:
+                    qb_res = match_question_bank(req.message, qb_ctx, req.history)
+                    if qb_res.get("matched"):
+                        return qb_res["response"]
+                    qb_sim = qb_res.get("best_sim", 0.0)
+                    intent_info = classify_intent(req.message)
+
         intent = intent_info["intent"]
+        selector_debug = {"path": "selector", "tier": 3, "similarity": qb_sim}
+
+        def _with_debug(resp: dict, dbg: Optional[dict] = None) -> dict:
+            if isinstance(resp, dict) and "debug" not in resp:
+                resp["debug"] = dbg or selector_debug
+            return resp
+
+        def _safe_error_reply(exc: Exception, label: str = "chat", agent_name: str = "assistant") -> dict:
+            logger.error(f"Chatbot handler error ({label}): {exc}", exc_info=True)
+            return {
+                "reply": "I couldn't fetch that right now, please try another question.",
+                "agent": agent_name,
+                "data": None,
+            }
 
         # 1. Greeting
         if intent == "greeting":
@@ -1517,14 +1632,14 @@ def chat(req: ChatRequest):
             try:
                 return handle_report_download(req.message)
             except Exception as exc:
-                return {"reply": f"Error preparing revenue report: {exc}", "agent": "report_download", "data": None}
+                return _safe_error_reply(exc, "report_download", "report_download")
 
         # 2. Inventory Restock / Low Stock
         if intent == "inventory_restock":
             try:
                 return handle_inventory_restock()
             except Exception as exc:
-                return {"reply": f"Error scanning inventory: {exc}", "agent": "inventory_restock", "data": None}
+                return _safe_error_reply(exc, "inventory_restock", "inventory_restock")
 
         # 2b. Restock Advice (uses top_products when asked about most sold items)
         if intent == "restock_advice":
@@ -1533,21 +1648,21 @@ def chat(req: ChatRequest):
                     return handle_restock_top_products()
                 return handle_inventory_restock()
             except Exception as exc:
-                return {"reply": f"Error scanning inventory: {exc}", "agent": "inventory_restock", "data": None}
+                return _safe_error_reply(exc, "restock_advice", "inventory_restock")
 
         # 3. Stock Lookup
         if intent == "stock_lookup":
             try:
                 return handle_stock_lookup(req.message, req.history)
             except Exception as exc:
-                return {"reply": f"Error performing stock lookup: {exc}", "agent": "stock_lookup", "data": None}
+                return _safe_error_reply(exc, "stock_lookup", "stock_lookup")
 
         # 4. Top Products
         if intent == "top_products":
             try:
                 return handle_top_products(req.message)
             except Exception as exc:
-                return {"reply": f"Error retrieving top products: {exc}", "agent": "top_products", "data": None}
+                return _safe_error_reply(exc, "top_products", "top_products")
 
         # 4b. Expenses & Rent Share
         if intent == "expenses":
@@ -1602,14 +1717,14 @@ def chat(req: ChatRequest):
             try:
                 return handle_historical(req.message)
             except Exception as exc:
-                return {"reply": f"Could not retrieve historical data: {exc}", "agent": "historical", "data": None}
+                return _safe_error_reply(exc, "historical", "historical")
 
         # 6. Overview
         if intent == "overview":
             try:
                 return handle_overview()
             except Exception as exc:
-                return {"reply": f"The decision coordinator hit an error: {exc}", "agent": "decision_coordinator", "data": None}
+                return _safe_error_reply(exc, "overview", "decision_coordinator")
 
         # 7. Forecast
         if intent == "forecast":
@@ -1649,15 +1764,21 @@ def chat(req: ChatRequest):
 
         # 8. Ambiguous ("Did you mean:")
         if intent == "ambiguous":
-            return handle_ambiguous_intent(intent_info)
+            return _with_debug(handle_ambiguous_intent(intent_info))
 
-        # 9. Unknown fallback with clickable chips
-        return handle_unknown_fallback(intent_info.get("suggestions"))
+        # 9. Unknown fallback with 4 domain examples from Question Bank
+        fb = build_tier3_fallback()
+        fb["debug"]["similarity"] = qb_sim
+        return fb
     except HTTPException:
         raise
     except Exception as exc:
         logger.error(f"Chat execution error: {exc}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Internal agent error: {str(exc)}")
+        return {
+            "reply": "I couldn't fetch that right now, please try another question.",
+            "agent": "assistant",
+            "data": None,
+        }
 
 
 @router.get("/unmatched")

@@ -1,0 +1,198 @@
+{
+  "concepts": {
+    "REVENUE": [
+      "revenue", "revenues", "revnue", "revenu", "sales", "sale", "seles",
+      "income", "turnover", "earnings", "earning", "earn", "collection",
+      "collections", "takings", "proceeds", "top line", "topline",
+      "kamai", "bikri", "becha", "bika", "bikta", "bikegi", "bikenge"
+    ],
+    "PROFIT": [
+      "profit", "profits", "proft", "profitt", "profitable", "profitability",
+      "munafa", "faayda", "fayda", "bachat", "bottom line", "net earnings"
+    ],
+    "GROSS_PROFIT": [
+      "gross profit", "gross margin", "gross earnings", "gross income",
+      "gross"
+    ],
+    "NET_PROFIT": [
+      "net profit", "net margin", "net income", "net earnings", "take home",
+      "final profit", "actual profit"
+    ],
+    "NET_LOSS": [
+      "net loss", "loss", "losses", "losing", "in the red", "negative profit",
+      "negative net profit", "deficit", "nuksan", "nuksaan", "ghata", "losing money"
+    ],
+    "MARGIN": [
+      "margin", "margins", "margn", "profit margin", "net margin",
+      "percentage profit", "profitability ratio"
+    ],
+    "EXPENSE": [
+      "expense", "expenses", "expence", "expences", "cost", "costs",
+      "spending", "spend", "bills", "bill", "overhead", "overheads",
+      "operating cost", "operating costs", "operating expenses", "outflow",
+      "kharcha", "kharche", "kharch", "lagat", "purchase cost", "freight cost",
+      "freight", "kharidari", "costly", "mehnga", "eating"
+    ],
+    "RENT": [
+      "rent", "rental", "lease", "shop rent", "store rent", "kiraya"
+    ],
+    "SALARY": [
+      "salary", "salaries", "wages", "wage", "payroll", "staff cost",
+      "staff pay", "tankhwah", "pagar"
+    ],
+    "MARKETING": [
+      "marketing", "ads", "advertising", "promotion", "promotions",
+      "promo", "prachar"
+    ],
+    "ELECTRICITY": [
+      "electricity", "power bill", "electric bill", "bijli", "light bill", "utility"
+    ],
+    "MAINTENANCE": [
+      "maintenance", "repair", "repairs", "upkeep", "servicing", "marammat"
+    ],
+    "ORDERS": [
+      "order", "orders", "ordrs", "order count", "order volume",
+      "bills", "billing", "transactions", "transaction", "sales count",
+      "invoices", "checkouts"
+    ],
+    "UNITS_SOLD": [
+      "units sold", "unit sold", "sold", "selling", "sell", "quantity",
+      "qty", "pieces", "pcs", "volume", "units", "unit", "maal bika"
+    ],
+    "AVERAGE": [
+      "average", "avg", "mean", "typical", "per month", "normally", "usually"
+    ],
+    "TOTAL": [
+      "total", "overall", "altogether", "sum", "in all", "so far",
+      "till now", "across all", "kul", "poora", "sab milakar", "ab tak"
+    ],
+    "PRODUCT": [
+      "product", "products", "prodcut", "item", "items", "goods",
+      "stock item", "merchandise", "sku", "skus", "article",
+      "saaman", "saman", "maal", "cheez", "cheezein"
+    ],
+    "CUSTOMER": [
+      "customer", "customers", "custmer", "buyer", "buyers", "client",
+      "clients", "shopper", "shoppers", "repeat buyer", "repeat buyers",
+      "grahak", "kharidar"
+    ],
+    "STOCK": [
+      "stock", "stocks", "stok", "stck", "inventory", "inventry",
+      "units left", "on hand", "available", "availability", "stock level",
+      "current stock", "buffer", "maal bacha", "bacha", "kitna bacha"
+    ],
+    "REORDER": [
+      "reorder", "re-order", "reorder level", "reorder point", "reorder threshold",
+      "reorder limit", "restock", "re-stock", "replenish", "order more",
+      "buy more", "mangwana", "order karun", "order karna"
+    ],
+    "DEMAND": [
+      "demand", "demands", "demnd", "consumption", "usage", "needed",
+      "requirement", "expected sales", "likely to sell"
+    ],
+    "LEAD_TIME": [
+      "lead time", "lead-time", "delivery time", "supplier delay",
+      "waiting time", "4 day", "supplier aane tak"
+    ],
+    "SUPPLIER": [
+      "supplier", "suppliers", "vendor", "vendors", "distributor", "wholesaler"
+    ],
+    "REPORT": [
+      "report", "reprt", "summary", "summry", "overview", "snapshot",
+      "business status", "performance", "how am i doing", "how did i do",
+      "how is business", "update", "recap", "hisaab", "hisab", "khata",
+      "haal", "business report", "monthly report"
+    ],
+    "FORECAST": [
+      "forecast", "forcast", "forecasting", "predict", "predicted", "prediction",
+      "predictions", "expected", "expect", "will be", "will i", "will my",
+      "will sales", "will revenue", "will profit", "going to", "projection",
+      "projected", "estimate", "estimated", "outlook", "likely", "future",
+      "upcoming", "soon", "hoga", "hogi", "honge", "kya hogi"
+    ],
+    "COMPARE": [
+      "compare", "compair", "comparison", "vs", "versus", "better",
+      "difference", "against", "muqable", "behtar", "tulna"
+    ],
+    "TREND": [
+      "trend", "trends", "trending", "change", "changed", "growth",
+      "grow", "growing", "increase", "increasing", "decrease", "decreasing",
+      "going up", "going down", "up or down", "over time", "falling",
+      "decline", "declining", "badhegi", "ghategi", "badh", "badha",
+      "badla", "badli", "rolling", "4 week", "4-week", "stability",
+      "stable", "volatility", "volatile"
+    ],
+    "RANK_TOP": [
+      "most", "best", "top", "highest", "biggest", "fastest", "popular",
+      "peak", "maximum", "max", "sabse zyada", "sabse accha", "biggest seller",
+      "most sold", "top selling", "best selling", "bestseller"
+    ],
+    "RANK_BOTTOM": [
+      "least", "worst", "lowest", "slow", "slowest", "slow moving",
+      "slow-moving", "not selling", "didnt sell", "didn't sell", "poor",
+      "dead stock", "weak", "underperforming", "bad performing", "sabse kam",
+      "kam bikne", "nahi bik"
+    ],
+    "WHY": [
+      "why", "reason", "reasons", "cause", "causes", "explain",
+      "how come", "kyun", "kyu", "wajah", "karan"
+    ],
+    "ACCURACY": [
+      "accurate", "accuracy", "accurte", "reliable", "reliability",
+      "error", "errors", "mae", "rmse", "r2", "how good", "quality",
+      "trust", "bharosemand", "sahi", "evaluation", "evaluated"
+    ],
+    "MODEL": [
+      "model", "models", "algorithm", "algorithms", "ml", "ai",
+      "prediction method", "random forest", "naive baseline", "agent",
+      "finance agent", "sales model", "forecast model"
+    ],
+    "FACTORS": [
+      "factor", "factors", "influence", "influences", "driver", "drivers",
+      "matters most", "feature", "features", "feature importances",
+      "important", "importance", "depend", "kin cheezon"
+    ],
+    "RECOMMEND": [
+      "recommend", "recommended", "recommendation", "recommendations",
+      "suggest", "suggestion", "suggestions", "advice", "advise",
+      "should i", "should we", "what to do", "how to", "how can i", "strategy", "strategies",
+      "improve", "improvement", "action", "actions", "actionable",
+      "tips", "plan", "target", "goal", "prioritize", "focus",
+      "kya karun", "tarike", "badhane"
+    ],
+    "RISK": [
+      "risk", "risks", "danger", "dangers", "running out", "run out",
+      "shortage", "concern", "concerns", "stockout", "stock-out",
+      "out of stock", "alert", "alerts", "warning", "khatra"
+    ],
+    "SUFFICIENT": [
+      "enough", "sufficient", "sufficiency", "adequate", "short",
+      "shortfall", "additional", "extra", "kaafi", "kafi", "aur kitna"
+    ],
+    "STATUS": [
+      "low", "at risk", "flagged", "flag", "flags", "ok", "fine",
+      "health", "healthy", "sustainable", "sustainability", "position",
+      "status", "dropped below", "below", "under"
+    ],
+    "SENSITIVITY": [
+      "sensitive", "sensitivity", "what happens if", "impact", "5 or 10 percent",
+      "agar", "asar"
+    ]
+  },
+  "period_phrases": {
+    "today": ["today", "aaj", "aaj ka", "aaj ki"],
+    "yesterday": ["yesterday", "kal"],
+    "this_week": ["this week", "current week", "is hafte", "iss hafte"],
+    "last_week": ["last week", "previous week", "past week", "pichle hafte"],
+    "next_week": ["next week", "coming week", "agle hafte", "next 7 days"],
+    "this_month": ["this month", "current month", "is mahine", "iss mahine", "month to date"],
+    "last_month": ["last month", "previous month", "past month", "pichle mahine", "pichhle mahine"],
+    "next_month": ["next month", "coming month", "agle mahine", "next 30 days"],
+    "next_three_months": ["next three months", "next 3 months", "three months", "3 months", "quarterly", "agle teen mahine"]
+  },
+  "fillers": [
+    "please", "pls", "plz", "bro", "bhai", "yaar", "can you", "could you",
+    "tell me", "give me", "show me", "let me know", "i want to know",
+    "batao", "bataiye", "dikhao", "do", "karo"
+  ]
+}

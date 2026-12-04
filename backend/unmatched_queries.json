@@ -34,5 +34,29 @@
     "best_intent": "sales",
     "score": 1.0,
     "timestamp": "2026-12-04T07:05:42.351648+00:00"
+  },
+  {
+    "text": "xyzzy qwerty blabla",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-04T10:46:48.417528+00:00"
+  },
+  {
+    "text": "xyzzy qwerty blabla",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-04T10:47:19.719552+00:00"
+  },
+  {
+    "text": "Last month report",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-04T10:49:39.292306+00:00"
+  },
+  {
+    "text": "toor dal",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-04T10:53:58.883811+00:00"
   }
 ]
