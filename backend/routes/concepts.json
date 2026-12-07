@@ -76,6 +76,12 @@
       "clients", "shopper", "shoppers", "repeat buyer", "repeat buyers",
       "grahak", "kharidar"
     ],
+    "CHURN": [
+      "churn", "churning", "churned", "likely to leave", "lost customers",
+      "lost customer", "inactive customers", "inactive customer",
+      "stop buying", "stopped buying", "at risk customers", "at risk customer",
+      "leaving", "retention"
+    ],
     "STOCK": [
       "stock", "stocks", "stok", "stck", "inventory", "inventry",
       "units left", "on hand", "available", "availability", "stock level",

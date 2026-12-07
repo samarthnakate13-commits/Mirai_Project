@@ -105,7 +105,6 @@ def create_transaction(transaction: TransactionCreate, db: Session = Depends(get
     now = datetime.utcnow()
     new_order_id = generate_order_id(db)
 
-    freight = transaction.total_freight or 0.0
     discount = transaction.discount or 0.0
 
     created_rows = []
@@ -121,16 +120,15 @@ def create_transaction(transaction: TransactionCreate, db: Session = Depends(get
         order_gross_total += gross_amount
         order_qty_total += item.product_count
 
-        # Freight/discount are ORDER-level, not per-item — apply them
+        # Discount/payment_value are ORDER-level, not per-item — apply them
         # ONLY to the first row so SUM(total_price) across the order_id
-        # doesn't double-count them. Same for payment_value.
+        # doesn't double-count them.
         is_first_row = (idx == 0)
-        row_freight = freight if is_first_row else 0.0
         row_discount = discount if is_first_row else 0.0
         row_payment_value = transaction.payment_value if is_first_row else 0.0
 
-        # Formula: (gross - discount) + freight
-        row_total_price = (gross_amount - row_discount) + row_freight
+        # Formula: gross - discount
+        row_total_price = gross_amount - row_discount
 
         db_row = TransactionModel(
             order_id=new_order_id,
@@ -152,7 +150,6 @@ def create_transaction(transaction: TransactionCreate, db: Session = Depends(get
             order_day_of_week=now.strftime("%A"),
             total_items=float(item.product_count),
             total_price=row_total_price,
-            total_freight=row_freight,
             payment_value=row_payment_value,
             payment_type=transaction.payment_type,
             review_score=transaction.review_score,
@@ -169,8 +166,8 @@ def create_transaction(transaction: TransactionCreate, db: Session = Depends(get
         FinanceModel.order_month == month
     ).first()
 
-    # Formula: (gross - discount) + freight
-    order_total_price = (order_gross_total - discount) + freight
+    # Formula: gross - discount
+    order_total_price = order_gross_total - discount
     total_purchase_cost = sum(
         (products[item.product_id].purchase_price or 0) * item.product_count
         for item in transaction.items
@@ -182,7 +179,6 @@ def create_transaction(transaction: TransactionCreate, db: Session = Depends(get
         finance_record.total_orders = (finance_record.total_orders or 0) + 1
         finance_record.total_qty_sold = (finance_record.total_qty_sold or 0) + order_qty_total
         finance_record.gross_profit = (finance_record.gross_profit or 0) + order_profit
-        finance_record.total_freight_cost = (finance_record.total_freight_cost or 0) + freight
         finance_record.purchase_cost = (finance_record.purchase_cost or 0) + total_purchase_cost
 
         # If fixed costs are unset or all 0, inherit from the most recent earlier month
@@ -228,7 +224,6 @@ def create_transaction(transaction: TransactionCreate, db: Session = Depends(get
             salary_cost=copied_salary,
             rent_cost=copied_rent,
             net_profit=order_profit - fixed_costs,
-            total_freight_cost=freight,
             purchase_cost=total_purchase_cost
         )
         db.add(finance_record)
@@ -354,13 +349,11 @@ def get_invoice(
     elements.append(Spacer(1, 16))
 
     # --- Totals block: sum across ALL rows in the order ---
-    freight = sum((r.total_freight or 0.0) for r in rows)
     discount = sum((r.discount or 0.0) for r in rows)
     order_total = sum((r.total_price or 0.0) for r in rows)
 
     totals_data = [
         ["Gross", f"Rs. {gross_total:.2f}"],
-        ["Freight Cost", f"Rs. {freight:.2f}"],
         ["Discount", f"Rs. {discount:.2f}"],
         ["Total Amount", f"Rs. {order_total:.2f}"],
     ]

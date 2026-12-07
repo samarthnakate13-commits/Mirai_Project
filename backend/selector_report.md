@@ -22,6 +22,7 @@
 | `TOTAL` | 12 | total, overall, altogether, sum, in all |
 | `PRODUCT` | 16 | product, products, prodcut, item, items |
 | `CUSTOMER` | 13 | customer, customers, custmer, buyer, buyers |
+| `CHURN` | 14 | churn, churning, churned, likely to leave, lost customers |
 | `STOCK` | 16 | stock, stocks, stok, stck, inventory |
 | `REORDER` | 14 | reorder, re-order, reorder level, reorder point, reorder threshold |
 | `DEMAND` | 9 | demand, demands, demnd, consumption, usage |
@@ -94,65 +95,3 @@
 | I15 | inventory | `inventory_i15` | PRODUCT, STOCK | DEMAND, REPORT, TOTAL | ACCURACY, MODEL, RENT, SALARY |
 | R1 | report | `period_summary` | REPORT | - | ACCURACY, MODEL, REORDER |
 | C1 | customer | `top_customers` | CUSTOMER, RANK_TOP | EXPENSE, REPORT | - |
-
-## (c) Robustness Test Results (531/564 = 94.1%)
-
-| ID | Handler | Variants Tested | Correct | % Correct |
-|---|---|---:|---:|---:|
-| S1 | `_s1_total_revenue` | 12 | 12 | 100.0% |
-| S2 | `_s2_high_low_month` | 12 | 12 | 100.0% |
-| S3 | `_s3_compare_months` | 12 | 12 | 100.0% |
-| S4 | `_s4_avg_monthly_revenue` | 12 | 12 | 100.0% |
-| S5 | `_s5_revenue_trend` | 12 | 12 | 100.0% |
-| S6 | `_s6_next_week_revenue` | 12 | 12 | 100.0% |
-| S7 | `_s7_next_month_estimate` | 12 | 12 | 100.0% |
-| S8 | `_s8_next_three_months_range` | 12 | 12 | 100.0% |
-| S9 | `_s9_increase_or_decrease_next_month` | 12 | 9 | 75.0% |
-| S10 | `_s10_revenue_target` | 12 | 12 | 100.0% |
-| S11 | `_s11_feature_importances` | 12 | 12 | 100.0% |
-| S12 | `_s12_why_change_next_week` | 12 | 12 | 100.0% |
-| S13 | `_s13_model_accuracy` | 12 | 12 | 100.0% |
-| S14 | `_s14_best_model` | 12 | 12 | 100.0% |
-| S15 | `_s15_sales_recommendations` | 12 | 12 | 100.0% |
-| F1 | `_f1_next_week_revenue` | 12 | 12 | 100.0% |
-| F2 | `_f2_growth_or_decline_signs` | 12 | 12 | 100.0% |
-| F3 | `_f3_reliability_vs_trend` | 12 | 12 | 100.0% |
-| F4 | `_f4_financial_position_next_week` | 12 | 11 | 91.7% |
-| F5 | `_f5_gross_profit_but_net_loss` | 12 | 12 | 100.0% |
-| F6 | `_f6_expense_categories_pressure` | 12 | 12 | 100.0% |
-| F7 | `_f7_revenue_growth_improving_margin` | 12 | 12 | 100.0% |
-| F8 | `_f8_cost_sensitivity` | 12 | 12 | 100.0% |
-| F9 | `_f9_cost_structure_sustainable` | 12 | 12 | 100.0% |
-| F10 | `_f10_more_orders_more_profit` | 12 | 12 | 100.0% |
-| F11 | `_f11_rolling_stability` | 12 | 12 | 100.0% |
-| F12 | `_f12_recent_vs_prev_three_weeks` | 12 | 12 | 100.0% |
-| F13 | `_f13_volume_or_cost_control` | 12 | 12 | 100.0% |
-| F14 | `_f14_financial_risks` | 12 | 12 | 100.0% |
-| F15 | `_f15_profitability_strategies` | 12 | 10 | 83.3% |
-| I1 | `inventory_i1` | 12 | 12 | 100.0% |
-| I2 | `inventory_i2` | 12 | 8 | 66.7% |
-| I3 | `inventory_i3` | 12 | 11 | 91.7% |
-| I4 | `inventory_i4` | 12 | 11 | 91.7% |
-| I5 | `inventory_i5` | 12 | 10 | 83.3% |
-| I6 | `inventory_i6` | 12 | 9 | 75.0% |
-| I7 | `inventory_i7` | 12 | 12 | 100.0% |
-| I8 | `inventory_i8` | 12 | 10 | 83.3% |
-| I9 | `inventory_i9` | 12 | 11 | 91.7% |
-| I10 | `inventory_i10` | 12 | 11 | 91.7% |
-| I11 | `inventory_i11` | 12 | 7 | 58.3% |
-| I12 | `inventory_i12` | 12 | 11 | 91.7% |
-| I13 | `inventory_i13` | 12 | 12 | 100.0% |
-| I14 | `inventory_i14` | 12 | 10 | 83.3% |
-| I15 | `inventory_i15` | 12 | 8 | 66.7% |
-| R1 | `period_summary` | 12 | 12 | 100.0% |
-| C1 | `top_customers` | 12 | 12 | 100.0% |
-
-## (d) 5 Worked Examples
-
-| User Message | Extracted Concepts | Matched Canonical | Tier | Handler |
-|---|---|---|---:|---|
-| Give me last month's report | REPORT | Give me a business report and summary | 1 | `period_summary` |
-| which item didnt sell well last month | PRODUCT, RANK_BOTTOM, UNITS_SOLD | RANK_BOTTOM | 1 | `slow_products` |
-| are costs eating my earnings | EXPENSE, REVENUE | - | - | `finance` |
-| tell me about the model quality | ACCURACY, MODEL | How accurate is the sales prediction model? | 2 | `_s13_model_accuracy` |
-| should we increase whole wheat stock | RECOMMEND, STOCK, TREND | What is the recommended inventory action for this product? | 2 | `inventory_i12` |

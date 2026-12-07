@@ -354,6 +354,204 @@ def _c1_customers_default(msg: str, ctx: Dict[str, Any], hist: Any) -> dict:
     return handle_customer_query()
 
 
+def _prev_churn_state(history: Optional[List[Dict[str, Any]]]) -> Tuple[bool, int]:
+    """Return (was_prev_churn, next_offset) from conversation history."""
+    if not history:
+        return False, 0
+    # Check most recent assistant turn
+    last_asst = None
+    for item in reversed(history):
+        role = (item.get("role") or "").lower()
+        if role == "user":
+            continue
+        last_asst = item
+        break
+    if not last_asst:
+        return False, 0
+
+    agent = last_asst.get("agent") or ""
+    pdata = last_asst.get("data") if isinstance(last_asst.get("data"), dict) else {}
+    content = (last_asst.get("content") or last_asst.get("reply") or "").lower()
+
+    is_churn_turn = (
+        agent in ("customer_churn", "customer_churn_more")
+        or "likely to churn" in content
+        or "that's all the customers likely to churn" in content
+    )
+    if not is_churn_turn:
+        return False, 0
+    if "next_offset" in pdata:
+        return True, int(pdata["next_offset"])
+    # Fallback if caller passed content without data
+    churn_turns = 0
+    for item in reversed(history):
+        if (item.get("role") or "").lower() == "user":
+            continue
+        c = (item.get("content") or item.get("reply") or "").lower()
+        a = item.get("agent") or ""
+        if a in ("customer_churn", "customer_churn_more") or "likely to churn" in c:
+            churn_turns += 1
+        else:
+            break
+    return True, churn_turns * 3
+
+
+def _handle_customer_churn(
+    msg: str,
+    ctx: Dict[str, Any],
+    hist: Any = None,
+    offset: int = 0,
+    is_more: bool = False,
+) -> dict:
+    """Compute customer churn (> 90 days since last order) directly from transactions."""
+    tx_filter = ctx["get_clean_tx_filter"]()
+    df = ctx["_sql"](
+        f"""
+        SELECT COALESCE(NULLIF(TRIM(customer_name), ''), customer_id) AS cname,
+               MAX(date(order_date)) AS last_date,
+               COUNT(DISTINCT order_id) AS orders
+        FROM transactions
+        WHERE {tx_filter}
+          AND customer_name IS NOT NULL
+          AND TRIM(customer_name) != ''
+          AND LOWER(TRIM(customer_name)) != 'walk-in customer'
+        GROUP BY LOWER(TRIM(customer_name))
+        """
+    )
+    if df.empty:
+        return {
+            "reply": "No order history, churn can't be determined.",
+            "agent": "customer_churn_more" if is_more else "customer_churn",
+            "data": {"customers": [], "next_offset": offset},
+        }
+
+    today = datetime.now().date()
+    records: List[Dict[str, Any]] = []
+    for _, row in df.iterrows():
+        last_str = str(row["last_date"] or "")[:10]
+        try:
+            last_dt = datetime.strptime(last_str, "%Y-%m-%d").date()
+        except Exception:
+            continue
+        days_since = (today - last_dt).days
+        is_churn = days_since > 90
+        records.append({
+            "name": str(row["cname"]),
+            "last_date": last_dt,
+            "last_date_fmt": last_dt.strftime("%d %b %Y"),
+            "days_since": days_since,
+            "is_churn": is_churn,
+            "orders": int(row["orders"] or 0),
+        })
+
+    if not records:
+        return {
+            "reply": "No order history, churn can't be determined.",
+            "agent": "customer_churn_more" if is_more else "customer_churn",
+            "data": {"customers": [], "next_offset": offset},
+        }
+
+    # Check if the user asked about a specific customer (only when not a follow-up pagination request)
+    if not is_more:
+        raw = (msg or "").strip()
+        cleaned_name = re.sub(
+            r"\b(will|is|are|do|does|did|can|could|would|which|who|what|that|these|those|"
+            r"the|a|an|my|our|customer|customers|churn|churning|churned|likely|to|be|"
+            r"leave|leaving|lost|inactive|stop|buying|at|risk|check|about|for|please|"
+            r"more|give|me|show|next|others|remaining)\b",
+            " ",
+            raw,
+            flags=re.IGNORECASE,
+        )
+        cleaned_name = re.sub(r"[^\w\s]", " ", cleaned_name)
+        cleaned_name = re.sub(r"\s+", " ", cleaned_name).strip()
+
+        if cleaned_name:
+            q_low = cleaned_name.lower()
+            matches = [r for r in records if q_low in r["name"].lower()]
+            if not matches:
+                return {
+                    "reply": "No customer found with that name.",
+                    "agent": "customer_churn",
+                    "data": {"query_name": cleaned_name, "matched": []},
+                }
+            exact = [r for r in matches if r["name"].lower() == q_low]
+            target = exact[0] if exact else matches[0]
+            if target["is_churn"]:
+                line = f"{target['name']}: last order was on {target['last_date_fmt']}, which is more than 90 days ago. Likely to churn."
+            else:
+                line = f"{target['name']}: last order was on {target['last_date_fmt']}, which is less than 90 days ago. Not likely to churn."
+            return {
+                "reply": line,
+                "agent": "customer_churn",
+                "data": {"customer": target["name"], "days_since": target["days_since"], "is_churn": target["is_churn"]},
+            }
+
+    # General or paginated churn list: top 3 per page by days inactive
+    churn_list = sorted([r for r in records if r["is_churn"]], key=lambda x: x["days_since"], reverse=True)
+    total_customers = len(records)
+    churn_count = len(churn_list)
+
+    if is_more:
+        page = churn_list[offset:offset + 3]
+        if not page:
+            return {
+                "reply": "That's all the customers likely to churn.",
+                "agent": "customer_churn_more",
+                "data": {"churn_count": churn_count, "total_customers": total_customers, "offset": offset, "next_offset": offset},
+            }
+        next_offset = offset + len(page)
+        remaining = max(0, churn_count - next_offset)
+        lines = [
+            f"{r['name']}: last order was on {r['last_date_fmt']}, which is more than 90 days ago ({r['days_since']} days). Likely to churn."
+            for r in page
+        ]
+        if remaining > 0:
+            lines.append(f"{remaining} more remaining.")
+        else:
+            lines.append("That's all the customers likely to churn.")
+        return {
+            "reply": "\n".join(lines),
+            "agent": "customer_churn_more",
+            "data": {
+                "churn_count": churn_count,
+                "total_customers": total_customers,
+                "offset": offset,
+                "next_offset": next_offset,
+            },
+        }
+
+    # Initial general churn response: top 3 + real counts summary + suggestion
+    if churn_count == 0:
+        return {
+            "reply": f"0 of {total_customers} customers are likely to churn.",
+            "agent": "customer_churn",
+            "data": {"churn_count": 0, "total_customers": total_customers, "offset": 0, "next_offset": 0},
+        }
+
+    top3 = churn_list[:3]
+    lines = [
+        f"{r['name']}: last order was on {r['last_date_fmt']}, which is more than 90 days ago ({r['days_since']} days). Likely to churn."
+        for r in top3
+    ]
+    if churn_count > 3:
+        lines.append(f"{churn_count} of {total_customers} customers are likely to churn. There are still many more, but these are the top 3.")
+        lines.append("Ask 'Give me more customers likely to churn' to see the next ones.")
+    else:
+        lines.append(f"{churn_count} of {total_customers} customers are likely to churn.")
+
+    return {
+        "reply": "\n".join(lines),
+        "agent": "customer_churn",
+        "data": {
+            "churn_count": churn_count,
+            "total_customers": total_customers,
+            "offset": 0,
+            "next_offset": len(top3),
+        },
+    }
+
+
 def _handle_ranking_query(
     direction: str,
     msg: str,
@@ -762,6 +960,38 @@ def match_keyword_bank(
     # ------------------------------------------------------------
     # Rule-based Disambiguations (Requirement 4 + Fix Pass A1-A5)
     # ------------------------------------------------------------
+    # 0. Dedicated customer_churn_more follow-up & customer_churn intent (higher priority than top_customers)
+    was_prev_churn, prev_next_offset = _prev_churn_state(history)
+    more_phrases = ("more customers", "give me more", "show more", "next", "others", "remaining")
+    is_more_query = any(re.search(rf"\b{re.escape(p)}\b", raw_lower) for p in more_phrases)
+    if is_more_query and (was_prev_churn or "CHURN" in user_concepts or "churn" in raw_lower):
+        offset = prev_next_offset if was_prev_churn else 3
+        res = _safe_handler_call(_handle_customer_churn, message, ctx, history, offset, True)
+        res["debug"] = {
+            "path": "concept_selector",
+            "tier": 1,
+            "score": 12.5,
+            "matched_id": "C2_CHURN_MORE",
+            "handler": "customer_churn_more",
+            "period": mods["time_period"],
+            "concepts": sorted(user_concepts),
+        }
+        return {"matched": True, "response": res, "modifiers": mods}
+
+    churn_phrases = ("churn", "churning", "likely to leave", "lost customers", "inactive customers", "stop buying", "at risk customers")
+    if "CHURN" in user_concepts or any(p in raw_lower for p in churn_phrases):
+        res = _safe_handler_call(_handle_customer_churn, message, ctx, history, 0, False)
+        res["debug"] = {
+            "path": "concept_selector",
+            "tier": 1,
+            "score": 12.0,
+            "matched_id": "C2_CHURN",
+            "handler": "customer_churn",
+            "period": mods["time_period"],
+            "concepts": sorted(user_concepts),
+        }
+        return {"matched": True, "response": res, "modifiers": mods}
+
     # A1. Yes/no profit check without WHY -> direct _handle_profit_check (never F5)
     is_yes_no_profit = any(
         p in raw_lower

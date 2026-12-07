@@ -288,7 +288,6 @@ export const BillingView = ({ onToast }) => {
           product_count: item.quantity,
           product_categories: item.category || 'General',
         })),
-        total_freight: 0.0,
         discount: parseFloat(discount) || 0.0,
         payment_value: calculateTotalAmount(),
         payment_type: paymentMethod,
@@ -874,7 +873,7 @@ export const BillingView = ({ onToast }) => {
                   </span>
                 </div>
 
-                {/* Subtotal / Discount / Taxes Breakdown */}
+                {/* Subtotal / Discount Breakdown */}
                 <div className="space-y-3.5 text-[15px] font-ui">
                   <div className="flex justify-between text-[#6B665C]">
                     <span>Cart Subtotal</span>
@@ -898,11 +897,6 @@ export const BillingView = ({ onToast }) => {
                       onChange={(e) => setDiscount(e.target.value)}
                       className="w-full h-[46px] px-3.5 bg-[#FAF7F0] border border-[#E3DCCB] rounded-[12px] text-[14px] text-[#111111] focus:outline-none focus:border-[#D9541E] focus:ring-2 focus:ring-[rgba(217,84,30,0.20)]"
                     />
-                  </div>
-
-                  <div className="flex justify-between text-[#6B665C]">
-                    <span>Taxes & Freight</span>
-                    <span className="font-medium text-[#111111]">Included</span>
                   </div>
                 </div>
 

@@ -150,7 +150,6 @@ class TransactionBase(BaseModel):
     order_day_of_week: Optional[str] = None
     total_items: Optional[float] = None
     total_price: float
-    total_freight: Optional[float] = None
     payment_value: Optional[float] = None
     payment_type: Optional[str] = None
     review_score: Optional[float] = None
@@ -167,7 +166,7 @@ class TransactionCreate(BaseModel):
     Frontend sends the WHOLE cart in one request. Backend generates
     ONE order_id and creates one `transactions` row PER ITEM, all
     sharing that same order_id. Order-level fields (customer info,
-    freight, discount, payment) apply once — see billing.py for how
+    discount, payment) apply once — see billing.py for how
     they're distributed across the item rows so SUM(total_price)
     over an order_id gives the correct order total (no double count).
     """
@@ -176,7 +175,6 @@ class TransactionCreate(BaseModel):
     customer_city: Optional[str] = None
     customer_state: Optional[str] = None
     items: List[OrderItemIn]
-    total_freight: Optional[float] = 0.0
     discount: Optional[float] = 0.0
     payment_value: Optional[float] = None
     payment_type: Optional[str] = None
