@@ -77,14 +77,11 @@ Data from August to October 2026 is synthetic: it is derived from the public Oli
 [In progress. This section will document the security scan findings, fixes and re-scan results, plus monitoring, diagnostics, and cost and performance improvements, with before/after evidence.]
 
 ## Team
-
-- [Name]: [role, e.g. backend, frontend, POS, cashier interface]
-- [Name]: [role, e.g. Sales and Customer agents]
-- [Name]: [role, e.g. Inventory and Finance agents]
-- [Name]: [role]
-
-Guide: [Faculty name], VIT Pune
+- **[Samarth Nakate](https://github.com/samarthnakate13-commits)**: Full-stack development. Built the FastAPI backend (auth, products, billing/POS, finance, customers, expenses), the React frontend (Cashier + Admin interfaces, Mirai UI redesign), and integrated the 4 AI agents into the backend and the Admin chatbot
+- **Tanvi Rajvaidya**: Sales forecasting agent
+- **[Samyak Kocheta](https://github.com/samyak7527-coder)**: Customer churn agent
+- **Rishika Marthur**: Finance revenue/profit prediction agent
+- **Yash Salunkhe**: Inventory demand forecasting agent
 
 ## License
-
-[Add a license before making the repository public, or state "All rights reserved".]
+All rights reserved. This is an academic group project; the code may not be reused without the team's permission.
