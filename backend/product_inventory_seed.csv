@@ -1,0 +1,52 @@
+product_id,product_name,category,current_stock,selling_price,purchase_price,seller_id,warehouse_location
+PROD001,Basmati Rice 5kg,Staples,110,625.0,540.0,SELLER001,Aisle A-1
+PROD002,Sona Masoori Rice 10kg,Staples,28,640.0,565.0,SELLER001,Aisle B-2
+PROD003,Whole Wheat Atta 5kg,Staples,0,265.0,236.0,SELLER001,Aisle C-3
+PROD004,Toor Dal 1kg,Staples,131,165.0,145.0,SELLER001,Aisle D-4
+PROD005,Moong Dal 1kg,Staples,162,130.0,114.0,SELLER001,Aisle E-5
+PROD006,Chana Dal 1kg,Staples,0,95.0,82.0,SELLER001,Aisle F-6
+PROD007,Sugar 1kg,Staples,468,48.0,43.0,SELLER001,Aisle A-7
+PROD008,Iodised Salt 1kg,Staples,86,28.0,24.0,SELLER001,Aisle B-8
+PROD009,Sunflower Oil 1L,Staples,267,145.0,128.0,SELLER001,Aisle C-1
+PROD010,Groundnut Oil 1L,Staples,57,190.0,170.0,SELLER001,Aisle D-2
+PROD011,Poha 500g,Staples,155,42.0,36.0,SELLER001,Aisle E-3
+PROD012,Rava (Sooji) 500g,Staples,38,38.0,32.0,SELLER001,Aisle F-4
+PROD013,Full Cream Milk 1L,Dairy,807,68.0,64.0,SELLER001,Aisle A-5
+PROD014,Salted Butter 500g,Dairy,67,285.0,262.0,SELLER001,Aisle B-6
+PROD015,Paneer 200g,Dairy,224,90.0,79.0,SELLER001,Aisle C-7
+PROD016,Curd 400g,Dairy,487,35.0,31.0,SELLER001,Aisle D-8
+PROD017,Cheese Slices 200g,Dairy,8,140.0,124.0,SELLER001,Aisle E-1
+PROD018,Eggs (12 pack),Dairy,120,84.0,74.0,SELLER001,Aisle F-2
+PROD019,Instant Noodles 4-pack,Packaged Food,213,56.0,49.0,SELLER001,Aisle A-3
+PROD020,Marie Biscuits 250g,Snacks,224,35.0,30.0,SELLER001,Aisle B-4
+PROD021,Cream Biscuits 120g,Snacks,443,30.0,26.0,SELLER001,Aisle C-5
+PROD022,Potato Chips 52g,Snacks,854,20.0,17.0,SELLER001,Aisle D-6
+PROD023,Namkeen Mixture 400g,Snacks,203,95.0,82.0,SELLER001,Aisle E-7
+PROD024,Milk Chocolate Bar 40g,Snacks,361,40.0,34.0,SELLER001,Aisle F-8
+PROD025,Pasta 500g,Packaged Food,91,90.0,77.0,SELLER001,Aisle A-1
+PROD026,Tomato Ketchup 1kg,Packaged Food,73,150.0,128.0,SELLER001,Aisle B-2
+PROD027,Mixed Fruit Jam 500g,Packaged Food,43,190.0,166.0,SELLER001,Aisle C-3
+PROD028,Tea Powder 500g,Beverages,152,245.0,216.0,SELLER001,Aisle D-4
+PROD029,Instant Coffee 100g,Beverages,4,330.0,290.0,SELLER001,Aisle E-5
+PROD030,Cola 2L,Beverages,200,95.0,82.0,SELLER001,Aisle F-6
+PROD031,Packaged Water 1L,Beverages,548,20.0,16.0,SELLER001,Aisle A-7
+PROD032,Fruit Juice 1L,Beverages,185,110.0,94.0,SELLER001,Aisle B-8
+PROD033,Bath Soap 4-pack,Personal Care,246,150.0,128.0,SELLER001,Aisle C-1
+PROD034,Shampoo 340ml,Personal Care,67,280.0,241.0,SELLER001,Aisle D-2
+PROD035,Toothpaste 200g,Personal Care,105,130.0,111.0,SELLER001,Aisle E-3
+PROD036,Toothbrush 2-pack,Personal Care,165,70.0,58.0,SELLER001,Aisle F-4
+PROD037,Face Wash 100g,Personal Care,51,210.0,178.0,SELLER001,Aisle A-5
+PROD038,Hair Oil 200ml,Personal Care,40,110.0,94.0,SELLER001,Aisle B-6
+PROD039,Deodorant 150ml,Personal Care,8,220.0,187.0,SELLER001,Aisle C-7
+PROD040,Detergent Powder 2kg,Household,20,260.0,226.0,SELLER001,Aisle D-8
+PROD041,Dishwash Liquid 750ml,Household,125,160.0,138.0,SELLER001,Aisle E-1
+PROD042,Floor Cleaner 1L,Household,32,200.0,172.0,SELLER001,Aisle F-2
+PROD043,Toilet Cleaner 500ml,Household,92,105.0,90.0,SELLER001,Aisle A-3
+PROD044,Garbage Bags 30pc,Household,48,120.0,100.0,SELLER001,Aisle B-4
+PROD045,Tissue Paper Box,Household,93,60.0,50.0,SELLER001,Aisle C-5
+PROD046,Incense Sticks Pack,Household,118,120.0,100.0,SELLER001,Aisle D-6
+PROD047,Diya Pack (12),Festive,211,80.0,62.0,SELLER001,Aisle E-7
+PROD048,Candles Pack,Festive,27,70.0,54.0,SELLER001,Aisle F-8
+PROD049,Dry Fruits Mix 500g,Festive,101,520.0,455.0,SELLER001,Aisle A-1
+PROD050,Sweets Gift Box 500g,Festive,132,380.0,322.0,SELLER001,Aisle B-2
+PROD051,Rangoli Colours Set,Festive,94,90.0,70.0,SELLER001,Aisle C-3

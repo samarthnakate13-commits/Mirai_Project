@@ -1,0 +1,68 @@
+[
+  {
+    "text": "asdfghjkl qwerty",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-03T16:26:28.788270+00:00"
+  },
+  {
+    "text": "asdfghjkl qwerty",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-03T16:26:58.520478+00:00"
+  },
+  {
+    "text": "Give me the last month's",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-03T16:28:55.714681+00:00"
+  },
+  {
+    "text": "You made last month's report",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-03T16:29:15.594773+00:00"
+  },
+  {
+    "text": "Analyze current stock availability",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-03T18:07:11.465525+00:00"
+  },
+  {
+    "text": "What was the total number of items sold in last month",
+    "best_intent": "sales",
+    "score": 1.0,
+    "timestamp": "2026-12-04T07:05:42.351648+00:00"
+  },
+  {
+    "text": "xyzzy qwerty blabla",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-04T10:46:48.417528+00:00"
+  },
+  {
+    "text": "xyzzy qwerty blabla",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-04T10:47:19.719552+00:00"
+  },
+  {
+    "text": "Last month report",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-04T10:49:39.292306+00:00"
+  },
+  {
+    "text": "toor dal",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-04T10:53:58.883811+00:00"
+  },
+  {
+    "text": "Sona Masoori Rice",
+    "best_intent": null,
+    "score": 0.0,
+    "timestamp": "2026-12-04T18:09:19.172893+00:00"
+  }
+]

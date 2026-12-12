@@ -1,0 +1,165 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@800&family=Inter:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+@import "./theme.css";
+
+@theme {
+  --color-cream: #F3EEE3;
+  --color-ink: #111111;
+  --color-orange: #D9541E;
+  --color-orange-brand: #D9541E;
+  --color-mirai-border: #E3DCCB;
+  --color-mirai-fill: #FAF7F0;
+  --color-mirai-muted: #6B665C;
+
+  --font-heading: 'Inter Tight', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: 'Instrument Serif', Georgia, serif;
+  --font-card: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* Forecasting View Theme Variables - Mirai Design System */
+[data-theme="dark"] {
+  --bg: #111111;
+  --surface: #1C1A17;
+  --surface-hover: #26231F;
+  --text: #F3EEE3;
+  --text-secondary: #A0988A;
+  --text-muted: #6B665C;
+  --border: #2A2620;
+  --border-subtle: #201E1A;
+  --border-hover: #D9541E;
+  --accent: #D9541E;
+  --accent-pink: #D9541E;
+  --accent-gradient: #D9541E;
+  --input-bg: #1A1815;
+  --input-border: #2A2620;
+  --user-bubble-bg: #26231F;
+  --user-bubble-border: #36322C;
+  --user-bubble-text: #F3EEE3;
+  --ai-bubble-bg: #1C1A17;
+  --ai-bubble-border: #2A2620;
+  --ai-bubble-text: #F3EEE3;
+  --error-bg: #2A1612;
+  --error-border: #5C281A;
+  --error-text: #FFA894;
+  --chip-bg: #1C1A17;
+  --chip-hover-bg: #D9541E;
+  --chip-border: #2A2620;
+  --chip-text: #F3EEE3;
+  --topbar-bg: #111111;
+  --footer-text: #6B665C;
+  --toggle-bg: #1C1A17;
+  --toggle-border: #2A2620;
+  --toggle-text: #F3EEE3;
+  --shadow-main: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+  --glow-1: transparent;
+  --glow-2: transparent;
+}
+
+[data-theme="light"] {
+  --bg: #FFFFFF;
+  --surface: #FAF7F0;
+  --surface-hover: #F3EEE3;
+  --text: #111111;
+  --text-secondary: #6B665C;
+  --text-muted: #8E887D;
+  --border: #E3DCCB;
+  --border-subtle: #ECE6DA;
+  --border-hover: #D9541E;
+  --accent: #D9541E;
+  --accent-pink: #D9541E;
+  --accent-gradient: #D9541E;
+  --input-bg: #FAF7F0;
+  --input-border: #E3DCCB;
+  --user-bubble-bg: #111111;
+  --user-bubble-border: #111111;
+  --user-bubble-text: #F3EEE3;
+  --ai-bubble-bg: #FFFFFF;
+  --ai-bubble-border: #E3DCCB;
+  --ai-bubble-text: #111111;
+  --error-bg: #FAF0ED;
+  --error-border: #E8B4A2;
+  --error-text: #A63812;
+  --chip-bg: #FFFFFF;
+  --chip-hover-bg: #111111;
+  --chip-border: #E3DCCB;
+  --chip-text: #111111;
+  --topbar-bg: #FFFFFF;
+  --footer-text: #6B665C;
+  --toggle-bg: #FAF7F0;
+  --toggle-border: #E3DCCB;
+  --toggle-text: #111111;
+  --shadow-main: 0 10px 30px -10px rgba(17, 17, 17, 0.08);
+  --glow-1: transparent;
+  --glow-2: transparent;
+}
+
+.forecasting-page {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  letter-spacing: -0.011em;
+  transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
+}
+
+.forecasting-page * {
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+}
+
+@layer base {
+  html, body, #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    background-color: var(--cream);
+    color: var(--ink);
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Custom Mirai card utilities */
+.glass-panel {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 20px -2px rgba(17, 17, 17, 0.04);
+}
+
+.glass-panel-dark {
+  background: #1C1A17;
+  border: 1px solid #2A2620;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+
+.btn-gradient {
+  background: var(--orange);
+  color: white;
+  transition: all 0.2s ease-in-out;
+}
+
+.btn-gradient:hover {
+  background: #C44512;
+  box-shadow: 0 4px 14px rgba(217, 84, 30, 0.25);
+  transform: translateY(-1px);
+}
+
+.btn-gradient:active {
+  transform: translateY(0);
+}
+
+/* Custom scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.5);
+}

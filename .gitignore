@@ -1,0 +1,41 @@
+# macOS
+.DS_Store
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+dist/
+
+# Database (don't commit live data)
+business_ai.db
+
+# Generated files
+*.pdf
+invoices/
+
+# Editor
+.vscode/
+business_ai_backup_*.db
+venv/
+node_modules/
+__pycache__/
+.env
+*.db
+*.bak*
+invoice_*.pdf
+video/
+.DS_Store
+.env
+*.env
+node_modules/
+venv/
+.venv/
+__pycache__/
+.DS_Store
+*.bak*
+*.db
+*.zip
